@@ -116,7 +116,10 @@ describe("set-override-funding.sql on the local stack", () => {
         from merchant_overrides o join profiles p on p.id = o.recipient_id
        group by 2, 3 order by 2, 3;
       select 'AUDIT', count(*), count(*) filter (where actor_id = '${ADMIN}')
-        from audit_log where action = 'set_override_funding';
+        from audit_log where action = 'set_override_funding'
+         -- This transaction's rows only (now() is its start): other suites
+         -- (e2e/merchant-override.spec.ts's 'change who pays') leave their own.
+         and created_at >= now();
       select 'COUNTS', section, item, n from (${COUNTS.replace(/;\s*$/, "")}) c where section = '1 overrides';
       rollback;
     `);
