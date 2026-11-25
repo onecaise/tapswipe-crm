@@ -9,7 +9,7 @@ Nothing here has been pushed, deployed or applied to dev or prod. Owen does ever
 | Part | Branch | Cut from | Status |
 | --- | --- | --- | --- |
 | A — bulk actions + Excel export (phases 1b, 1c) | `merchants-1b` | `master` (`786e13b`) | **done** |
-| B — merchant page tabs + Admin menu (2a–2d) | `merchant-page` | tip of `merchants-1b` | not started |
+| B — merchant page tabs + Admin menu (2a–2d) | `merchant-page` | tip of `merchants-1b` (`400e446`) | **done** |
 | C — dashboard lead board (3a, 3b) | `dashboard-board` | tip of `merchant-page` | not started |
 
 ## Migrations, in push order
@@ -20,6 +20,7 @@ Nothing here has been pushed, deployed or applied to dev or prod. Owen does ever
 | A | `20261125130000_set_merchants_status.sql` | `set_merchants_status()` |
 | A | `20261125140000_move_merchants.sql` | `move_merchants()` |
 | A | `20261125150000_set_merchants_processor.sql` | `set_merchants_processor()` |
+| B | `20261125160000_merchants_column_update_grants.sql` | `merchants`: UPDATE on the form's columns only; owner and processor through the functions |
 
 ## Part A — done
 
@@ -34,10 +35,22 @@ Final runs on the branch tip (25 Nov 2026): `npm test` 3232 passed (136 files); 
 
 Not run: the full e2e suite (targeted specs only, per e2e-run hygiene).
 
-## Part B — next
+## Part B — done
 
-Branch `merchant-page` from the tip of `merchants-1b`. Plan: tabs under a `(tabs)` route group in
-`app/(app)/merchants/[id]/` so `edit/` and `print/` stay outside the tab layout; `loadShareCard()`
-moved verbatim to `lib/merchant-detail-data.ts`; Admin menu using `MerchantBulkDialog` with one id;
-Residuals and Activity tabs; 2d column grants on `merchants` (+ form stops sending owner/processor
-on edit; owner moves to the Admin menu).
+Commits on `merchant-page` (oldest first): tabs, layout, Admin menu, Residuals and Activity (2a-2c);
+column grants + form + the tests that used the removed client path (2d); e2e moves + the new
+`merchant-tabs.spec.ts`; the set-override-funding live test's audit count (its own commit, a
+pre-existing fragility); this file.
+
+No Edge Function. Migration: `20261125160000` (after Part A's four).
+
+Final runs on the branch tip: `npm test` 3240 passed (137 files); `npm run test:live` 390 + 1 failed
+before the fix, then the fixed file 4/4 (the failure was leftover e2e audit rows, see that commit);
+e2e `merchant-tabs` 11, `merchant-override/shares/split/owner/location` 43 (with setup), plus
+`payouts-shares` and `business-documents` green; build, tsc, lint clean.
+
+## Part C — next
+
+Branch `dashboard-board` from the tip of `merchant-page`. Migrations: `lead_board_counts()` (invoker)
+then `move_lead_to_lost()` (invoker). Board with `@dnd-kit/core`, 20 cards per column, phone one
+stage at a time with Move to..., the filter bar removed and the five figures as a compact strip.
