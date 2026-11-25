@@ -49,7 +49,20 @@ Not in the query or its tests, which track tables (`create table`). One view exi
 
 | View | Migration | `anon` | `authenticated` | `service_role` | Why |
 | --- | --- | --- | --- | --- | --- |
-| `merchant_list` | `20261124120000_merchant_list_view.sql` | none | SELECT | none | The merchants list page (phase 1a of `docs/design/merchants-and-dashboard.md`). **`security_invoker = true`**, so the caller's `merchants` and `profiles` policies apply; without it the view would run as its owner and bypass RLS. The migration revokes all from every Data API role first (the local stack's default ACL would otherwise give `service_role` extra privileges). Pinned by `tests/rls/merchant-list-view.test.ts`. |
+| `merchant_list` | `20261124120000_merchant_list_view.sql`, restated by `20261125120000_merchant_list_export_columns.sql` | none | SELECT | none | The merchants list page (phase 1a of `docs/design/merchants-and-dashboard.md`) and, since phase 1b, the rows `export-merchants` writes (read through the caller-scoped client, so still no `service_role` grant). **`security_invoker = true`**, so the caller's `merchants` and `profiles` policies apply; without it the view would run as its owner and bypass RLS. `20261125120000` appends `street`, `zip`, `split_company_pct` and `agent_code` and restates both the option and the grants. Each migration revokes all from every Data API role first (the local stack's default ACL would otherwise give `service_role` extra privileges). Pinned by `tests/rls/merchant-list-view.test.ts` and `tests/rls/merchant-bulk.test.ts`. |
+
+## Functions
+
+Not in the query either (it reads `role_table_grants`). Every function below carries `revoke all … from
+public` (and `from anon`) plus `grant execute … to authenticated, service_role` in its own migration;
+`anon` and `PUBLIC` hold nothing. Pinned by `tests/rls/grants.test.ts` (anon list) and by each
+function's own test.
+
+| Function | Migration | Kind | Guard | Test |
+| --- | --- | --- | --- | --- |
+| `set_merchants_status(int[], text)` | `20261125130000_set_merchants_status.sql` | definer | `is_admin()` first (PT403) | `tests/rls/merchant-bulk.test.ts` |
+| `move_merchants(int[], uuid, text, jsonb, boolean)` | `20261125140000_move_merchants.sql` | definer | `is_admin()` first (PT403) | `tests/rls/merchant-bulk.test.ts`, `tests/live/merchant-bulk.test.ts` |
+| `set_merchants_processor(int[], text, text, jsonb, boolean)` | `20261125150000_set_merchants_processor.sql` | definer | `is_admin()` first (PT403) | `tests/rls/merchant-bulk.test.ts` |
 
 ## Does any table rely on an automatic grant?
 

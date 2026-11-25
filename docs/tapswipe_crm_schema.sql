@@ -18790,6 +18790,620 @@ create index if not exists idx_merchants_processor
   on merchants (processor);
 
 -- =====================================================================
+-- MERCHANTS LIST VIEW, EXPORT COLUMNS (20261125120000) — phase 1b of
+-- docs/design/merchants-and-dashboard.md (§1.5, "Status and export").
+--
+-- Matches docs/tapswipe_crm_schema.sql, which was updated first.
+--
+-- The Excel export (the export-merchants Edge Function) reads the rows it
+-- writes through this view, with the CALLER's session, so RLS decides what
+-- reaches the file exactly as it decides what the list shows. Its columns
+-- (design §1.5) are the list's plus four the view did not carry: street,
+-- ZIP, the company rate and the owner's agent code. They are appended here,
+-- at the end, because `create or replace view` may only add columns after
+-- the existing ones; every existing column keeps its name, type and place.
+--
+--   agent_code  profiles.agent_number, through the same left join and the
+--               same caller's profiles policy as agent_name: a rep gets their
+--               own code, an admin everyone's. A display code, never a join
+--               key (CLAUDE.md, the residual parser rule).
+--
+-- SECURITY INVOKER IS RESTATED. `create or replace view` is given the
+-- option again explicitly rather than trusted to keep it, so this file reads
+-- the same whatever the replace semantics: the view must never run as its
+-- owner (tests/rls/merchant-list-view.test.ts asserts the reloptions and,
+-- by recreating it without them, that the rep test catches the loss).
+--
+-- Nothing secret lives on merchants or in these profile columns.
+-- =====================================================================
+create or replace view merchant_list
+with (security_invoker = true)
+as
+select m.id,
+       m.agent_id,
+       m.mid,
+       m.dba,
+       m.legal_business_name,
+       m.status,
+       m.processor,
+       m.split_agent_pct,
+       m.date_added,
+       m.city,
+       m.state,
+       p.full_name        as agent_name,
+       lower(m.dba)       as dba_sort,
+       mid_key(m.mid)     as mid_sort,
+       lower(p.full_name) as agent_sort,
+       m.street,
+       m.zip,
+       m.split_company_pct,
+       p.agent_number     as agent_code
+  from merchants m
+  left join profiles p on p.id = m.agent_id;
+
+comment on view merchant_list is
+  'The merchants list page (one page at a time) and the export-merchants file. security_invoker: the caller''s own merchants and profiles policies apply. Read-only.';
+
+-- Grants, restated: exactly SELECT for authenticated, nothing for anon or
+-- service_role (export-merchants reads through the caller-scoped client).
+revoke all on merchant_list from public;
+revoke all on merchant_list from anon, authenticated, service_role;
+grant select on merchant_list to authenticated;
+
+-- =====================================================================
+-- BULK MERCHANT STATUS (20261125130000) — phase 1b of
+-- docs/design/merchants-and-dashboard.md (§1.5, "Status and export").
+--
+-- Matches docs/tapswipe_crm_schema.sql, which was updated first.
+--
+-- set_merchants_status(merchant_ids, status_input) sets the status of up to
+-- 200 merchants at once for an admin, and records each change.
+--
+-- WHY A FUNCTION, when a client `update().in('id', ids)` is atomic too: the
+-- client update cannot write an audit row when the admin happens to own the
+-- merchant (log_cross_agent_change() records only cross-agent writes, and
+-- names no old or new value), and a count mismatch noticed afterwards cannot
+-- be rolled back from the browser. Here the change and its audit rows are one
+-- statement's transaction.
+--
+--   * security definer, search_path pinned, is_admin() FIRST (PT403): it
+--     writes audit_log, which no client role may insert into. No other
+--     argument is looked at for a non-admin.
+--   * 1-200 ids, no nulls, no duplicates (22023): the owner's limit
+--     (decision 4). No automatic chunking -- one admin action is one
+--     all-or-nothing request.
+--   * status_input must be in the merchants.status vocabulary (22023 with a
+--     showable message, before the CHECK would refuse it).
+--   * Rows are locked in id order (FOR UPDATE), then ONE update changes every
+--     merchant whose status differs. A merchant already at the status, or an
+--     id that names no merchant, changes nothing and writes nothing.
+--   * One audit_log row per changed merchant: action 'set_merchant_status',
+--     table_name 'merchants', row_id the merchant id, detail '<old> -> <new>'.
+--     No exception handler: if the audit insert fails, the status change
+--     rolls back with it (fails closed).
+--   * Returns the number of merchants changed.
+--
+-- Status changes nobody's pay, so there is no preview or reason (the design's
+-- "a confirm"). The ids are sent by the browser; the function trusts nothing
+-- about them but their shape, and the admin check is the authorization.
+-- =====================================================================
+create function set_merchants_status(merchant_ids int[], status_input text)
+returns int
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  ids     int[];
+  changed int;
+begin
+  if not is_admin() then
+    raise exception 'admin only' using errcode = 'PT403';
+  end if;
+
+  if merchant_ids is null or cardinality(merchant_ids) = 0 then
+    raise exception 'Choose at least one merchant.' using errcode = '22023';
+  end if;
+  if cardinality(merchant_ids) > 200 then
+    raise exception 'At most 200 merchants can be changed at once.' using errcode = '22023';
+  end if;
+  if array_position(merchant_ids, null) is not null then
+    raise exception 'A merchant id is missing.' using errcode = '22023';
+  end if;
+  select array_agg(distinct i order by i) into ids from unnest(merchant_ids) i;
+  if cardinality(ids) <> cardinality(merchant_ids) then
+    raise exception 'A merchant is listed twice.' using errcode = '22023';
+  end if;
+  if status_input is null or status_input not in ('active', 'inactive', 'other') then
+    raise exception 'Status must be active, inactive or other.' using errcode = '22023';
+  end if;
+
+  perform 1 from merchants where id = any(ids) order by id for update;
+
+  with before as (
+    select id, status from merchants
+     where id = any(ids) and status is distinct from status_input
+  ),
+  updated as (
+    update merchants m
+       set status = status_input
+      from before b
+     where m.id = b.id
+    returning m.id, b.status as old_status
+  ),
+  logged as (
+    insert into audit_log (actor_id, action, table_name, row_id, detail)
+    select auth.uid(), 'set_merchant_status', 'merchants', u.id::text,
+           u.old_status || ' -> ' || status_input
+      from updated u
+     order by u.id
+    returning 1
+  )
+  select count(*) into changed from logged;
+
+  return changed;
+end;
+$$;
+
+revoke all on function set_merchants_status(int[], text) from public;
+revoke all on function set_merchants_status(int[], text) from anon;
+grant execute on function set_merchants_status(int[], text) to authenticated, service_role;
+
+-- =====================================================================
+-- BULK "ASSIGN AGENT": move_merchants() (20261125140000) — phase 1c of
+-- docs/design/merchants-and-dashboard.md (§1.5.3).
+--
+-- Matches docs/tapswipe_crm_schema.sql, which was updated first.
+--
+-- move_merchants(merchant_ids, to_agent_id, reason, expected, apply) moves up
+-- to 200 merchants into another rep's book. Moving a merchant changes who is
+-- paid its residuals from the next month committed, so it is a payroll change:
+-- a PREVIEW first, a written reason, all or nothing, and an audit row per
+-- merchant.
+--
+-- ONE FUNCTION, CALLED TWICE. apply => false is the preview: it decides every
+-- merchant and writes nothing. apply => true decides everything AGAIN under
+-- locks and then writes all of it or none of it. The rules exist once, here,
+-- so the preview can never disagree with the apply (the
+-- share_correction_posting_period() lesson).
+--
+--   * security definer, search_path pinned, is_admin() FIRST (PT403). Definer
+--     because it must call merchant_has_live_share() /
+--     merchant_has_live_override() (no client EXECUTE) and write audit_log
+--     (no insert policy).
+--   * 1-200 ids, no nulls, no duplicates; to_agent_id required; reason 10-500
+--     characters after trim (the Reopen rule); on apply, `expected` is
+--     required -- {"<merchant id>": "<owner uuid at preview>"}, built from the
+--     preview's result. All 22023.
+--   * LOCKS on apply, in the order every money function takes them: the share
+--     advisory lock hashtext('tapswipe.merchant_rep_shares'), then the
+--     merchants rows, FOR UPDATE, in id order.
+--   * Each merchant, in id order, is one of:
+--       changes    -- it moves;
+--       unchanged  -- already in the target's book; skipped, writes nothing;
+--       refused    -- with a code:
+--         not_found              no such merchant (or deleted since)
+--         changed_since_preview  apply only: its owner is not the one the
+--                                preview showed (or it was not previewed)
+--         target_not_found       to_agent_id is no profile
+--         target_inactive        to_agent_id is deactivated (the house profile
+--                                is an ordinary profile and is allowed)
+--         live_share             a shared-account split is live; end it first
+--         live_override          an override is live -- ANY override, owner-
+--                                or company-funded (20261116120000 kept that
+--                                rule in guard_merchant_split_and_owner())
+--     plus awaiting_commit (a warning, not a refusal): its MID or id is on a
+--     row of a residual batch still in 'review'. commit v3 refuses a row whose
+--     owner changed after the read, so that file must be read again.
+--   * APPLY IS ALL OR NOTHING. Any refused merchant raises PT409, its message
+--     the count and its DETAIL the refused list as JSON
+--     ([{merchant_id, code, message}]), and nothing is written. The dialog
+--     then offers to continue with the ones that can move, which is a NEW
+--     preview of just those ids.
+--   * AUDIT, failing closed, no exception handler: one audit_log row per moved
+--     merchant -- action 'move_merchant', table_name 'merchants', row_id the
+--     merchant id, detail '<from name> -> <to name>; reason: <reason>' (names
+--     cut to 200 characters each, so the detail fits its 1000). The owner
+--     change also fires log_cross_agent_change() (a second, coarser
+--     record_reassigned row -- the documented deliberate duplication).
+--   * guard_merchant_split_and_owner() still runs under the UPDATE and
+--     refuses the same two cases (live share, live override): this function's
+--     check names them all at once, the trigger is the backstop.
+--
+-- PAID MONTHS. Nothing here touches the ledger. A committed month changes only
+-- by a replace, which pays the WHOLE month again from the owners and rates at
+-- that moment, and a replace (like a delete) is refused once the month is
+-- marked paid; a paid month is corrected only by an adjustment line. So a move
+-- cannot change a paid month, and is not refused because the merchant has
+-- one (docs/claude/merchants-build-decisions.md, A1).
+--
+-- Result (jsonb): {applied, to, to_name, changes, unchanged, refused,
+-- entries: [{merchant_id, dba, mid, from, from_name, to, to_name, outcome,
+-- code, message, awaiting_commit}], awaiting: [{batch_id, processor, period}]}
+-- -- awaiting lists the review batches carrying a merchant that would move.
+-- =====================================================================
+create function move_merchants(
+  merchant_ids int[],
+  to_agent_id  uuid,
+  reason       text,
+  expected     jsonb default null,
+  apply        boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  ids         int[];
+  why         text := btrim(coalesce(reason, ''));
+  doing       boolean := coalesce(apply, false);
+  target      profiles;
+  target_code text;
+  target_msg  text;
+  r           record;
+  outcome     text;
+  rcode        text;
+  msg         text;
+  waiting     boolean;
+  entries     jsonb := '[]'::jsonb;
+  refused     jsonb := '[]'::jsonb;
+  moving      int[] := '{}';
+  n_changes   int := 0;
+  n_unchanged int := 0;
+  n_refused   int := 0;
+  awaiting    jsonb;
+begin
+  if not is_admin() then
+    raise exception 'admin only' using errcode = 'PT403';
+  end if;
+
+  if merchant_ids is null or cardinality(merchant_ids) = 0 then
+    raise exception 'Choose at least one merchant.' using errcode = '22023';
+  end if;
+  if cardinality(merchant_ids) > 200 then
+    raise exception 'At most 200 merchants can be moved at once.' using errcode = '22023';
+  end if;
+  if array_position(merchant_ids, null) is not null then
+    raise exception 'A merchant id is missing.' using errcode = '22023';
+  end if;
+  select array_agg(distinct i order by i) into ids from unnest(merchant_ids) i;
+  if cardinality(ids) <> cardinality(merchant_ids) then
+    raise exception 'A merchant is listed twice.' using errcode = '22023';
+  end if;
+  if to_agent_id is null then
+    raise exception 'Choose the rep to move these merchants to.' using errcode = '22023';
+  end if;
+  if length(why) < 10 or length(why) > 500 then
+    raise exception 'Give a reason of 10 to 500 characters. It is kept in the audit log.'
+      using errcode = '22023';
+  end if;
+  if doing and (expected is null or jsonb_typeof(expected) <> 'object') then
+    raise exception 'Preview the move before applying it.' using errcode = '22023';
+  end if;
+
+  if doing then
+    perform pg_advisory_xact_lock(hashtext('tapswipe.merchant_rep_shares'));
+    perform 1 from merchants where id = any(ids) order by id for update;
+  end if;
+
+  select * into target from profiles where id = to_agent_id;
+  if target.id is null then
+    target_code := 'target_not_found';
+    target_msg  := 'That rep does not exist.';
+  elsif not target.is_active then
+    target_code := 'target_inactive';
+    target_msg  := coalesce(target.full_name, 'That rep') || ' is deactivated. Choose an active rep.';
+  end if;
+
+  for r in
+    select i.id as merchant_id, m.id as found, m.dba, m.mid, m.agent_id,
+           p.full_name as from_name
+      from unnest(ids) as i(id)
+      left join merchants m on m.id = i.id
+      left join profiles p on p.id = m.agent_id
+     order by i.id
+  loop
+    rcode := null;
+    if r.found is null then
+      outcome := 'refused'; rcode := 'not_found';
+      msg := 'This merchant no longer exists.';
+    elsif doing and (not (expected ? r.merchant_id::text)
+                     or (expected ->> r.merchant_id::text) is distinct from r.agent_id::text) then
+      outcome := 'refused'; rcode := 'changed_since_preview';
+      msg := 'Its owner changed after the preview. Preview again.';
+    elsif r.agent_id = to_agent_id then
+      outcome := 'unchanged';
+      msg := 'Already in this rep''s book.';
+    elsif target_code is not null then
+      outcome := 'refused'; rcode := target_code; msg := target_msg;
+    elsif merchant_has_live_share(r.merchant_id) then
+      outcome := 'refused'; rcode := 'live_share';
+      msg := 'This merchant has a shared-account split. End it before moving the merchant.';
+    elsif merchant_has_live_override(r.merchant_id) then
+      outcome := 'refused'; rcode := 'live_override';
+      msg := 'This merchant has an override. End it before moving the merchant.';
+    else
+      outcome := 'changes';
+      msg := null;
+    end if;
+
+    waiting := r.found is not null and exists (
+      select 1
+        from rep_payout_import_rows x
+        join rep_payout_batches b on b.id = x.batch_id
+       where b.status = 'review'
+         and (x.merchant_id = r.merchant_id
+              or (r.mid is not null and mid_key(x.mid_raw) = mid_key(r.mid))));
+
+    if outcome = 'changes' then
+      n_changes := n_changes + 1;
+      moving := moving || r.merchant_id;
+    elsif outcome = 'unchanged' then
+      n_unchanged := n_unchanged + 1;
+    else
+      n_refused := n_refused + 1;
+      refused := refused || jsonb_build_object('merchant_id', r.merchant_id, 'code', rcode,
+                                               'message', msg);
+    end if;
+
+    entries := entries || jsonb_build_object(
+      'merchant_id', r.merchant_id, 'dba', r.dba, 'mid', r.mid,
+      'from', r.agent_id, 'from_name', r.from_name,
+      'to', to_agent_id, 'to_name', target.full_name,
+      'outcome', outcome, 'code', rcode, 'message', msg,
+      'awaiting_commit', waiting);
+  end loop;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'batch_id', b.id, 'processor', b.processor,
+           'period', to_char(b.period, 'YYYY-MM-DD'))
+           order by b.period, b.processor, b.id), '[]'::jsonb)
+    into awaiting
+    from rep_payout_batches b
+   where b.status = 'review'
+     and exists (select 1
+                   from rep_payout_import_rows x
+                   join merchants m on m.id = any(moving)
+                  where x.batch_id = b.id
+                    and (x.merchant_id = m.id
+                         or (m.mid is not null and mid_key(x.mid_raw) = mid_key(m.mid))));
+
+  if doing then
+    if n_refused > 0 then
+      raise exception '% of these merchants cannot be moved, so none were. Preview again to continue with the others.', n_refused
+        using errcode = 'PT409', detail = refused::text;
+    end if;
+
+    if n_changes > 0 then
+      insert into audit_log (actor_id, action, table_name, row_id, detail)
+      select auth.uid(), 'move_merchant', 'merchants', m.id::text,
+             left(coalesce(p.full_name, 'unknown'), 200) || ' -> '
+             || left(coalesce(target.full_name, 'unknown'), 200)
+             || '; reason: ' || why
+        from merchants m
+        left join profiles p on p.id = m.agent_id
+       where m.id = any(moving)
+       order by m.id;
+
+      update merchants set agent_id = to_agent_id where id = any(moving);
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'applied', doing,
+    'to', to_agent_id, 'to_name', target.full_name,
+    'changes', n_changes, 'unchanged', n_unchanged, 'refused', n_refused,
+    'entries', entries, 'awaiting', awaiting);
+end;
+$$;
+
+revoke all on function move_merchants(int[], uuid, text, jsonb, boolean) from public;
+revoke all on function move_merchants(int[], uuid, text, jsonb, boolean) from anon;
+grant execute on function move_merchants(int[], uuid, text, jsonb, boolean)
+  to authenticated, service_role;
+
+-- =====================================================================
+-- BULK "UPDATE PROCESSOR": set_merchants_processor() (20261125150000) —
+-- phase 1c of docs/design/merchants-and-dashboard.md (§1.5.3).
+--
+-- Matches docs/tapswipe_crm_schema.sql, which was updated first.
+--
+-- set_merchants_processor(merchant_ids, processor_code, reason, expected,
+-- apply) sets the processor of up to 200 merchants. Residual files are matched
+-- to merchants by MID, not by processor, so this does not change a rate or who
+-- is paid; it changes which processor's file is EXPECTED to carry the MID (a
+-- file from another processor asks the admin to confirm a processor_mismatch).
+-- The owner asked for it to be handled as a payroll change all the same:
+-- preview, reason, all or nothing, audited -- the shape of move_merchants()
+-- (20261125140000), whose header explains it in full.
+--
+--   * security definer, search_path pinned, is_admin() FIRST (PT403).
+--   * 1-200 distinct ids; reason 10-500 characters; `expected` required on
+--     apply -- {"<merchant id>": "<processor code at preview>" | null}. 22023.
+--   * processor_code NULL means "Not set", which is allowed. Any other value
+--     must be a processors.code: otherwise every merchant is refused
+--     unknown_processor (the foreign key would refuse it; this says so first
+--     and by name).
+--   * Locks on apply: the share advisory lock, then the merchants rows FOR
+--     UPDATE in id order (the order every money function uses).
+--   * Outcomes per merchant: changes | unchanged | refused (not_found,
+--     changed_since_preview, unknown_processor), and awaiting_commit when the
+--     merchant is on a row of a batch still in 'review' (commit v3 will ask
+--     to confirm a processor mismatch there).
+--   * Apply is all or nothing: a refusal raises PT409 with the refused list
+--     as JSON in DETAIL and writes nothing.
+--   * One audit_log row per changed merchant: action
+--     'set_merchant_processor', table_name 'merchants', row_id the merchant
+--     id, detail '<old or "not set"> -> <new or "not set">; reason: <reason>'.
+--     No exception handler (fails closed).
+--   * Never touches the ledger; paid months are untouched by construction
+--     (move_merchants' header, "PAID MONTHS").
+--
+-- Result (jsonb): {applied, to, changes, unchanged, refused, entries:
+-- [{merchant_id, dba, mid, from, to, outcome, code, message,
+-- awaiting_commit}], awaiting: [{batch_id, processor, period}]}.
+-- =====================================================================
+create function set_merchants_processor(
+  merchant_ids   int[],
+  processor_code text,
+  reason         text,
+  expected       jsonb default null,
+  apply          boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  ids         int[];
+  why         text := btrim(coalesce(reason, ''));
+  doing       boolean := coalesce(apply, false);
+  known       boolean;
+  r           record;
+  outcome     text;
+  rcode        text;
+  msg         text;
+  waiting     boolean;
+  entries     jsonb := '[]'::jsonb;
+  refused     jsonb := '[]'::jsonb;
+  changing    int[] := '{}';
+  n_changes   int := 0;
+  n_unchanged int := 0;
+  n_refused   int := 0;
+  awaiting    jsonb;
+begin
+  if not is_admin() then
+    raise exception 'admin only' using errcode = 'PT403';
+  end if;
+
+  if merchant_ids is null or cardinality(merchant_ids) = 0 then
+    raise exception 'Choose at least one merchant.' using errcode = '22023';
+  end if;
+  if cardinality(merchant_ids) > 200 then
+    raise exception 'At most 200 merchants can be changed at once.' using errcode = '22023';
+  end if;
+  if array_position(merchant_ids, null) is not null then
+    raise exception 'A merchant id is missing.' using errcode = '22023';
+  end if;
+  select array_agg(distinct i order by i) into ids from unnest(merchant_ids) i;
+  if cardinality(ids) <> cardinality(merchant_ids) then
+    raise exception 'A merchant is listed twice.' using errcode = '22023';
+  end if;
+  if length(why) < 10 or length(why) > 500 then
+    raise exception 'Give a reason of 10 to 500 characters. It is kept in the audit log.'
+      using errcode = '22023';
+  end if;
+  if doing and (expected is null or jsonb_typeof(expected) <> 'object') then
+    raise exception 'Preview the change before applying it.' using errcode = '22023';
+  end if;
+
+  if doing then
+    perform pg_advisory_xact_lock(hashtext('tapswipe.merchant_rep_shares'));
+    perform 1 from merchants where id = any(ids) order by id for update;
+  end if;
+
+  known := processor_code is null
+           or exists (select 1 from processors where code = processor_code);
+
+  for r in
+    select i.id as merchant_id, m.id as found, m.dba, m.mid, m.processor
+      from unnest(ids) as i(id)
+      left join merchants m on m.id = i.id
+     order by i.id
+  loop
+    rcode := null;
+    if r.found is null then
+      outcome := 'refused'; rcode := 'not_found';
+      msg := 'This merchant no longer exists.';
+    elsif doing and (not (expected ? r.merchant_id::text)
+                     or (expected ->> r.merchant_id::text) is distinct from r.processor) then
+      outcome := 'refused'; rcode := 'changed_since_preview';
+      msg := 'Its processor changed after the preview. Preview again.';
+    elsif r.processor is not distinct from processor_code then
+      outcome := 'unchanged';
+      msg := 'Already set to this processor.';
+    elsif not known then
+      outcome := 'refused'; rcode := 'unknown_processor';
+      msg := '"' || processor_code || '" is not a processor in the CRM.';
+    else
+      outcome := 'changes';
+      msg := null;
+    end if;
+
+    waiting := r.found is not null and exists (
+      select 1
+        from rep_payout_import_rows x
+        join rep_payout_batches b on b.id = x.batch_id
+       where b.status = 'review'
+         and (x.merchant_id = r.merchant_id
+              or (r.mid is not null and mid_key(x.mid_raw) = mid_key(r.mid))));
+
+    if outcome = 'changes' then
+      n_changes := n_changes + 1;
+      changing := changing || r.merchant_id;
+    elsif outcome = 'unchanged' then
+      n_unchanged := n_unchanged + 1;
+    else
+      n_refused := n_refused + 1;
+      refused := refused || jsonb_build_object('merchant_id', r.merchant_id, 'code', rcode,
+                                               'message', msg);
+    end if;
+
+    entries := entries || jsonb_build_object(
+      'merchant_id', r.merchant_id, 'dba', r.dba, 'mid', r.mid,
+      'from', r.processor, 'to', processor_code,
+      'outcome', outcome, 'code', rcode, 'message', msg,
+      'awaiting_commit', waiting);
+  end loop;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'batch_id', b.id, 'processor', b.processor,
+           'period', to_char(b.period, 'YYYY-MM-DD'))
+           order by b.period, b.processor, b.id), '[]'::jsonb)
+    into awaiting
+    from rep_payout_batches b
+   where b.status = 'review'
+     and exists (select 1
+                   from rep_payout_import_rows x
+                   join merchants m on m.id = any(changing)
+                  where x.batch_id = b.id
+                    and (x.merchant_id = m.id
+                         or (m.mid is not null and mid_key(x.mid_raw) = mid_key(m.mid))));
+
+  if doing then
+    if n_refused > 0 then
+      raise exception '% of these merchants cannot be changed, so none were. Preview again to continue with the others.', n_refused
+        using errcode = 'PT409', detail = refused::text;
+    end if;
+
+    if n_changes > 0 then
+      insert into audit_log (actor_id, action, table_name, row_id, detail)
+      select auth.uid(), 'set_merchant_processor', 'merchants', m.id::text,
+             coalesce(m.processor, 'not set') || ' -> ' || coalesce(processor_code, 'not set')
+             || '; reason: ' || why
+        from merchants m
+       where m.id = any(changing)
+       order by m.id;
+
+      update merchants set processor = processor_code where id = any(changing);
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'applied', doing, 'to', processor_code,
+    'changes', n_changes, 'unchanged', n_unchanged, 'refused', n_refused,
+    'entries', entries, 'awaiting', awaiting);
+end;
+$$;
+
+revoke all on function set_merchants_processor(int[], text, text, jsonb, boolean) from public;
+revoke all on function set_merchants_processor(int[], text, text, jsonb, boolean) from anon;
+grant execute on function set_merchants_processor(int[], text, text, jsonb, boolean)
+  to authenticated, service_role;
+
+-- =====================================================================
 -- GHOST SHEET CONVERSION — Tier 2. Plain function, NOT security definer:
 -- the caller owns both rows, so letting their own RLS scope the reads and
 -- writes is safer than re-implementing the ownership check by hand. One

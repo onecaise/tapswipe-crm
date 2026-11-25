@@ -671,6 +671,11 @@ describe("grant surface after all migrations", () => {
       "public.share_correction_posting_period()",
       // Re-created with a seventh argument by 20261019130000.
       "public.post_share_correction(int, date, uuid, numeric, numeric, text, date)",
+      // The merchants list's admin bulk actions (20261125130000-150000):
+      // definer writes of merchants and audit_log.
+      "public.set_merchants_status(int[], text)",
+      "public.move_merchants(int[], uuid, text, jsonb, boolean)",
+      "public.set_merchants_processor(int[], text, text, jsonb, boolean)",
     ]) {
       expect(
         await canExecute(db, "anon", signature),

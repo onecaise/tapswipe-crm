@@ -227,6 +227,8 @@ Everything below was moved verbatim out of this file; one line each.
 - `docs/claude/hosted-projects-and-deployment.md` — the dev and prod projects, the linked-project guard and its wrappers, the two routes to prod's schema (relink or `--db-url` over the `aws-0` session pooler), the prod scripts, `api-keys` (moved verbatim out of CLAUDE.md, 4 Nov 2026).
 - `docs/claude/design-system.md` — colour tokens, the brand/destructive/status split, the shared page components, the sidebar (moved verbatim out of CLAUDE.md, 4 Nov 2026).
 - `docs/claude/grants-inventory.md` — the exact `anon` / `authenticated` / `service_role` table grants for every table created after `20261023120000`, the migration setting each, and a read-only SQL Editor query comparing a project against them.
+- `docs/claude/merchants-build-decisions.md` — questions the merchants/dashboard design left open during its build (25 Nov 2026) and what was chosen, most conservative first.
+- `docs/claude/merchants-build-progress.md` — resume file for that build: parts, branches, migrations in push order, done and next.
 - `docs/claude/reset-business-data.md` — runbook and design notes for the one-off business-data reset (written there, not moved).
 - `docs/claude/deploy-batch-1.md`, `docs/claude/deploy-residuals.md` — deploy plans, dev then prod, for Phases 1–5, then 6–14b and the real-data load: guards, pre-check, functions, checklists, failures.
 - `docs/claude/deploy-override-funding.md` — deploy plan for `20261116120000` (who pays an override) and the one-off that moves 91 overrides to company funding: pre-check, dev then prod, `export-report`, verification queries, the September reopen / replace / reconcile / mark-paid runbook.
