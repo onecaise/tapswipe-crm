@@ -87,7 +87,7 @@ test.describe("as the admin", () => {
     const { data: agent } = await service().from("profiles").select("split_rate_pct").eq("email", PERSONAS.agent.email).single();
     expect(await splitOf(id)).toMatchObject({ a: agent!.split_rate_pct, c: 100 - agent!.split_rate_pct });
 
-    await page.goto(`/merchants/${id}`);
+    await page.goto(`/merchants/${id}/pricing`);
     await expect(field(page, dba)).toBeVisible();
     await field(page, dba).click();
     const input = page.getByLabel(`Split rate for ${dba}`);
@@ -105,7 +105,7 @@ test.describe("as the admin", () => {
     const id = await makeMerchant("Range");
     const dba = `${PREFIX}Range`;
     const before = await splitOf(id);
-    await page.goto(`/merchants/${id}`);
+    await page.goto(`/merchants/${id}/pricing`);
     await field(page, dba).click();
     await page.getByLabel(`Split rate for ${dba}`).fill("60");
     await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -118,7 +118,7 @@ test.describe("as the admin", () => {
     const dba = `${PREFIX}Shared`;
     await liveShare(id);
     const before = await splitOf(id);
-    await page.goto(`/merchants/${id}`);
+    await page.goto(`/merchants/${id}/pricing`);
     await field(page, dba).click();
     await page.getByLabel(`Split rate for ${dba}`).fill("40");
     await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -128,16 +128,20 @@ test.describe("as the admin", () => {
     expect(await splitOf(id)).toEqual(before);
   });
 
-  test("the owner picker shows the refusal to move a merchant with a live share, and the owner stays", async ({ page }) => {
+  test("the move preview shows the refusal to move a merchant with a live share, and the owner stays", async ({ page }) => {
     const id = await makeMerchant("Moves");
     await liveShare(id);
     const before = await splitOf(id);
-    await page.goto(`/merchants/${id}/edit`);
-    await page.waitForLoadState("networkidle");
-    await page.getByLabel("Owner *").selectOption({ label: "E2E Agent Two (Agent # 9003)" });
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await expect(page.getByText("This merchant has a shared-account split. End it before moving the merchant.")).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`/merchants/${id}/edit$`));
+    // The owner changes through the Admin menu since phase 2d.
+    await page.goto(`/merchants/${id}`);
+    await page.getByRole("button", { name: "Admin" }).click();
+    await page.getByRole("menuitem", { name: "Move to another rep" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Move to").selectOption({ label: "E2E Agent Two" });
+    await dialog.getByRole("button", { name: "Preview" }).click();
+    await expect(dialog.getByTestId("bulk-summary")).toHaveText("0 will move · 1 refused");
+    await expect(dialog.getByText("Refused: This merchant has a shared-account split. End it before moving the merchant.")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /^Move / })).toHaveCount(0);
     expect((await splitOf(id)).owner).toBe(before.owner);
   });
 });

@@ -89,7 +89,7 @@ test.describe("as the admin", () => {
   test("sets one: the manager prefilled, who pays chosen with no default, the example per choice, saved, audited, in force", async ({ page }) => {
     const id = await overrideCardMerchant("Set");
     const month = thisMonth();
-    await page.goto(`/merchants/${id}`);
+    await page.goto(`/merchants/${id}/overrides`);
 
     await expect(card(page)).toBeVisible();
     await expect(card(page).getByTestId("merchant-override-in-force")).toHaveText("No override in force this month.");
@@ -139,7 +139,7 @@ test.describe("as the admin", () => {
 
   test("refuses above the merchant's rate before the round trip, and nothing is saved", async ({ page }) => {
     const id = await overrideCardMerchant("Cap");
-    await page.goto(`/merchants/${id}`);
+    await page.goto(`/merchants/${id}/overrides`);
     await card(page).getByLabel("Percent of the full residual").fill("50.01");
     await card(page).getByLabel("First month it applies to").fill(thisMonth().input);
     await expect(card(page).getByTestId("override-problem")).toHaveText(
@@ -153,7 +153,7 @@ test.describe("as the admin", () => {
     const id = await overrideCardMerchant("Change");
     const now = thisMonth();
     const next = nextMonth();
-    await page.goto(`/merchants/${id}`);
+    await page.goto(`/merchants/${id}/overrides`);
     await setOverride(page, "10", now.input);
     await expect(card(page).getByTestId("merchant-override-row")).toHaveCount(1);
 
@@ -179,7 +179,7 @@ test.describe("as the admin", () => {
 
   test("cancels one that never applied to a committed month", async ({ page }) => {
     const id = await overrideCardMerchant("Cancel");
-    await page.goto(`/merchants/${id}`);
+    await page.goto(`/merchants/${id}/overrides`);
     await setOverride(page, "10", nextMonth().input);
     await expect(card(page).getByTestId("merchant-override-row")).toHaveCount(1);
     await card(page).getByRole("button", { name: "Cancel override" }).click();
@@ -201,7 +201,7 @@ test.describe("as the admin", () => {
     });
     expect(paidError).toBeNull();
     try {
-      await page.goto(`/merchants/${fx.plain.merchantId}`);
+      await page.goto(`/merchants/${fx.plain.merchantId}/overrides`);
       const row = card(page).getByTestId("merchant-override-row");
       await expect(row.getByTestId("merchant-override-funding")).toHaveText("Paid from the owner's side");
       await row.getByRole("button", { name: "Change who pays" }).click();
@@ -254,7 +254,7 @@ test.describe("as the admin", () => {
   test("fits a 360px phone, every control 44px tall", async ({ page }) => {
     const id = await overrideCardMerchant("Phone");
     await page.setViewportSize({ width: 360, height: 900 });
-    await page.goto(`/merchants/${id}`);
+    await page.goto(`/merchants/${id}/overrides`);
     await setOverride(page, "10", nextMonth().input);
     await expect(card(page).getByTestId("merchant-override-row")).toHaveCount(1);
     const overflow = await page.evaluate(

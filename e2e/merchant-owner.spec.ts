@@ -63,14 +63,24 @@ test.describe("an admin chooses who owns a merchant", () => {
     expect((await picked())?.agent_id).toBe(await profileId(PERSONAS.agent2.email));
   });
 
-  test("reassigns it on Edit; the old owner loses it and the new owner gains it", async ({ page, browser }) => {
+  test("reassigns it through the Admin menu with a reason; the old owner loses it and the new owner gains it", async ({ page, browser }) => {
     const before = await picked();
+    // Since phase 2d the edit form has no owner picker: it says where the
+    // owner changes instead.
     await page.goto(`/merchants/${before!.id}/edit`);
-    const owner = page.getByLabel("Owner *");
-    await expect(owner).toHaveValue(before!.agent_id);
-    await owner.selectOption({ label: "E2E Agent (Agent # 9002)" });
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await expect(page).toHaveURL(new RegExp(`/merchants/${before!.id}$`));
+    await expect(page.getByLabel("Owner *")).toHaveCount(0);
+    await expect(page.getByTestId("owner-processor-note")).toContainText("Admin menu");
+
+    await page.goto(`/merchants/${before!.id}`);
+    await page.getByRole("button", { name: "Admin" }).click();
+    await page.getByRole("menuitem", { name: "Move to another rep" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Move to").selectOption({ label: PERSONAS.agent.fullName });
+    await dialog.getByRole("button", { name: "Preview" }).click();
+    await expect(dialog.getByTestId("bulk-summary")).toHaveText("1 will move");
+    await dialog.getByLabel(/^Reason/).fill("E2E: the agent took over this account.");
+    await dialog.getByRole("button", { name: "Move 1 merchant" }).click();
+    await expect(dialog.getByRole("status")).toHaveText(`Moved 1 merchant to ${PERSONAS.agent.fullName}.`);
 
     expect((await picked())?.agent_id).toBe(await profileId(PERSONAS.agent.email));
 

@@ -148,7 +148,10 @@ test.describe("an admin on the merchant pages", () => {
   test("still gets Edit and New merchant, and no contact-an-admin line", async ({ page }) => {
     const { id } = await merchantByMid(CITY_FIXTURE.own.mid);
     await page.goto(`/merchants/${id}`);
-    await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
+    // Edit lives in the Admin menu since phase 2b.
+    await page.getByRole("button", { name: "Admin" }).click();
+    await expect(page.getByRole("menuitem", { name: "Edit details" })).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(page.getByText("To change this merchant, contact an admin.")).toHaveCount(0);
 
     await page.goto("/merchants");

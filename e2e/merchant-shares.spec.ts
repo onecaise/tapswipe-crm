@@ -76,7 +76,7 @@ test.describe("as the admin", () => {
   });
 
   test("enters the split in rep-percent terms: 40 + 15 is refused by its total, 40 + 10 saves", async ({ page }) => {
-    await page.goto(`/merchants/${fx.shares.adminMerchantId}`);
+    await page.goto(`/merchants/${fx.shares.adminMerchantId}/pricing`);
     await expect(card(page).getByText("Not shared.")).toBeVisible();
 
     const form = setForm(page);
@@ -111,7 +111,7 @@ test.describe("as the admin", () => {
   });
 
   test("ends the share, then cancels it, each behind a confirmation", async ({ page }) => {
-    await page.goto(`/merchants/${fx.shares.adminMerchantId}`);
+    await page.goto(`/merchants/${fx.shares.adminMerchantId}/pricing`);
     const row = card(page).getByTestId("merchant-share-row");
 
     await row.getByRole("button", { name: "End share" }).click();
@@ -129,7 +129,7 @@ test.describe("as the admin", () => {
   });
 
   test("shows the posting month BEFORE posting a correction, then refuses a second one for that month", async ({ page }) => {
-    await page.goto(`/merchants/${fx.shares.adminMerchantId}`);
+    await page.goto(`/merchants/${fx.shares.adminMerchantId}/pricing`);
     const form = correctionForm(page);
     await expect(form.getByLabel("Month being corrected")).toHaveValue(`${f.period}-01`);
     await form.getByLabel("Partner", { exact: true }).selectOption({ label: PERSONAS.agent3.fullName });
@@ -167,7 +167,7 @@ test.describe("as the admin", () => {
   for (const width of WIDTHS) {
     test(`the card fits ${width}px with 44px targets`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto(`/merchants/${fx.shares.sharedMerchantId}`);
+      await page.goto(`/merchants/${fx.shares.sharedMerchantId}/pricing`);
       await expect(card(page).getByTestId("merchant-share-row")).toHaveCount(1);
       await card(page).getByRole("button", { name: "End share" }).click();
       await expectFits(page, card(page));
