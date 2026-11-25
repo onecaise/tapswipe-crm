@@ -24,6 +24,13 @@
 //     formula when someone edits the cell, and a copy to CSV would carry it
 //     raw. The quote is visible in the cell; that is the price of the guard.
 
+import { FORMULA_TRIGGERS, columnName, textCell, type TextCell } from "./sheet-cells.ts";
+
+// The cell helpers live in sheet-cells.ts since phase 1b of
+// docs/design/merchants-and-dashboard.md (shared with merchant-sheet.ts);
+// re-exported so this module's callers and tests read them where they did.
+export { FORMULA_TRIGGERS, columnName, textCell, type TextCell };
+
 export type ReportKind = "reps" | "merchants";
 
 /** Report 1, one row: a rep in a month ('rep'), a month's total, or the grand total. */
@@ -108,22 +115,8 @@ export const MERCHANT_TEXT_HEADERS = ["Processor", "Merchant", "MID", "Owner cod
 /** Currency with a minus sign, as formatMoney writes it: -$5.41. */
 export const MONEY_FORMAT = '"$"#,##0.00;-"$"#,##0.00';
 
-/** A first character Excel, LibreOffice or Sheets may read as the start of a formula. */
-export const FORMULA_TRIGGERS = ["=", "+", "-", "@", "\t", "\r"] as const;
-
-export type TextCell = { t: "s"; v: string };
 export type MoneyCell = { t: "n"; v: number; z: string };
 export type Cell = TextCell | MoneyCell;
-
-/**
- * A text cell: typed string whatever it looks like, so "000123" stays
- * "000123", and quoted when it starts like a formula. Blank for null or "".
- */
-export function textCell(value: string | null | undefined): TextCell | null {
-  if (value === null || value === undefined || value === "") return null;
-  const triggered = (FORMULA_TRIGGERS as readonly string[]).includes(value[0]);
-  return { t: "s", v: triggered ? `'${value}` : value };
-}
 
 /**
  * A money cell: the figure as it came back, never rounded or re-added. A value
@@ -260,15 +253,6 @@ function merchantGrid(rows: readonly MerchantSummaryRow[], paid: readonly PaidSt
   const total = rows.find((r) => r.row_kind === "total");
   if (total) grid.push([textCell("Grand total"), null, null, null, null, ...figures(total)]);
   return grid;
-}
-
-/** A1-style column letters: 0 -> A, 25 -> Z, 26 -> AA. */
-export function columnName(index: number): string {
-  let name = "";
-  for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) {
-    name = String.fromCharCode(65 + ((n - 1) % 26)) + name;
-  }
-  return name;
 }
 
 export type ReportSheet = {

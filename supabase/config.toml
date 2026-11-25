@@ -538,6 +538,17 @@ verify_jwt = false
 import_map = "./functions/export-report/deno.json"
 entrypoint = "./functions/export-report/index.ts"
 
+# The merchants an admin selected on /merchants, as an .xlsx (phase 1b of
+# docs/design/merchants-and-dashboard.md). ADMIN-ONLY and built like
+# export-report: refused before the body is read; the rows are read through
+# the caller-scoped client (the security_invoker merchant_list view); the
+# service role writes only the audit_log row, which fails closed.
+[functions.export-merchants]
+enabled = true
+verify_jwt = false
+import_map = "./functions/export-merchants/deno.json"
+entrypoint = "./functions/export-merchants/index.ts"
+
 [functions.stage-user-import]
 enabled = true
 verify_jwt = false
