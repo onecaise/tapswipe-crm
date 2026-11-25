@@ -4085,3 +4085,109 @@ export async function clearPagingMerchants(): Promise<void> {
     .in("row_id", ids.map(String));
   if (auditError) throw new Error(`paging merchants audit rows: ${auditError.message}`);
 }
+
+/**
+ * The merchants list's bulk actions (phases 1b/1c of
+ * docs/design/merchants-and-dashboard.md): five merchants of agent2's at a
+ * rate nothing else uses, with MIDs that START with zeros (the export must
+ * keep them), and the third carrying a live override so a move preview has a
+ * refusal to show. LIMIT_FIXTURE is 201 more at another unique rate, for the
+ * "more than 200" state of the bar. Recreated whole each time.
+ */
+export const BULK_FIXTURE = {
+  count: 5,
+  rate: 13.57,
+  midPrefix: "00E2EBK",
+  dbaPrefix: "E2E Bulk",
+  overrideIndex: 3,
+} as const;
+
+export const LIMIT_FIXTURE = { count: 201, rate: 14.68, midPrefix: "00E2ELM", dbaPrefix: "E2E Limit" } as const;
+
+export function bulkMid(n: number): string {
+  return `${BULK_FIXTURE.midPrefix}${String(n).padStart(2, "0")}`;
+}
+
+async function clearMerchantsByMidPrefix(prefix: string): Promise<void> {
+  const db = serviceClient();
+  const { data, error } = await db.from("merchants").select("id").like("mid", `${prefix}%`);
+  if (error) throw new Error(`clear ${prefix}: ${error.message}`);
+  const ids = (data ?? []).map((row) => row.id as number);
+  if (ids.length === 0) return;
+  const { error: overrideError } = await db.from("merchant_overrides").delete().in("merchant_id", ids);
+  if (overrideError) throw new Error(`clear ${prefix} overrides: ${overrideError.message}`);
+  const { error: deleteError } = await db.from("merchants").delete().in("id", ids);
+  if (deleteError) throw new Error(`clear ${prefix}: ${deleteError.message}`);
+  const { error: auditError } = await db.from("audit_log").delete()
+    .in("table_name", ["merchants", "merchant_overrides"]).in("row_id", ids.map(String));
+  if (auditError) throw new Error(`clear ${prefix} audit rows: ${auditError.message}`);
+}
+
+async function insertFixtureMerchants(
+  fixture: { count: number; rate: number; midPrefix: string; dbaPrefix: string },
+  pad: number,
+): Promise<number[]> {
+  const db = serviceClient();
+  const { data: owner, error: ownerError } = await db.from("profiles").select("id")
+    .eq("email", PERSONAS.agent2.email).single();
+  if (ownerError || !owner) throw new Error(`agent2 profile: ${ownerError?.message}`);
+  const rows = Array.from({ length: fixture.count }, (_, index) => {
+    const n = String(index + 1).padStart(pad, "0");
+    return {
+      agent_id: owner.id as string, mid: `${fixture.midPrefix}${n}`, dba: `${fixture.dbaPrefix} ${n}`,
+      legal_business_name: `${fixture.dbaPrefix} ${n} LLC`, status: "active", processor: "TSYS",
+      split_agent_pct: fixture.rate, split_company_pct: 100 - fixture.rate, city: "Nashville", state: "TN",
+    };
+  });
+  const { data, error } = await db.from("merchants").insert(rows).select("id, mid").order("mid");
+  if (error) throw new Error(`${fixture.dbaPrefix} merchants: ${error.message}`);
+  return (data ?? []).map((row) => row.id as number);
+}
+
+/** Seeds BULK_FIXTURE (with its override) and returns the ids in MID order. */
+export async function seedBulkMerchants(): Promise<number[]> {
+  await clearBulkMerchants();
+  const ids = await insertFixtureMerchants(BULK_FIXTURE, 2);
+  await setOverrideAsAdmin(ids[BULK_FIXTURE.overrideIndex - 1], "agent", 1, "2026-01-01", "company");
+  return ids;
+}
+
+export async function clearBulkMerchants(): Promise<void> {
+  await clearMerchantsByMidPrefix(BULK_FIXTURE.midPrefix);
+}
+
+export async function seedLimitMerchants(): Promise<void> {
+  await clearLimitMerchants();
+  await insertFixtureMerchants(LIMIT_FIXTURE, 3);
+}
+
+export async function clearLimitMerchants(): Promise<void> {
+  await clearMerchantsByMidPrefix(LIMIT_FIXTURE.midPrefix);
+}
+
+/** The bulk fixture's merchants as stored: owner email, status, processor, by MID. */
+export async function bulkMerchants(): Promise<
+  { mid: string; owner: string; status: string; processor: string | null }[]
+> {
+  const { data, error } = await serviceClient().from("merchants")
+    .select("mid, status, processor, profiles!merchants_agent_id_fkey(email)")
+    .like("mid", `${BULK_FIXTURE.midPrefix}%`).order("mid");
+  if (error) throw new Error(`bulk merchants: ${error.message}`);
+  return (data ?? []).map((row) => ({
+    mid: row.mid as string,
+    owner: (row.profiles as unknown as { email: string }).email,
+    status: row.status as string,
+    processor: (row.processor as string | null) ?? null,
+  }));
+}
+
+/** audit_log rows of one action on the bulk fixture's merchants. */
+export async function bulkAudits(action: string): Promise<{ row_id: string; detail: string | null }[]> {
+  const db = serviceClient();
+  const { data: merchants } = await db.from("merchants").select("id").like("mid", `${BULK_FIXTURE.midPrefix}%`);
+  const ids = (merchants ?? []).map((row) => String(row.id));
+  const { data, error } = await db.from("audit_log").select("row_id, detail")
+    .eq("action", action).eq("table_name", "merchants").in("row_id", ids).order("id");
+  if (error) throw new Error(`bulk audits: ${error.message}`);
+  return (data ?? []) as { row_id: string; detail: string | null }[];
+}

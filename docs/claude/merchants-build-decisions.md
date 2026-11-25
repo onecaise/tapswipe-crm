@@ -60,3 +60,9 @@ disabled. The database refuses more than 200 ids for a change in any case.
 the preview included, but the design's dialog asks for the reason after the preview. *Chosen:* the
 preview sends the reason typed so far or the placeholder `preview only` (a preview writes nothing,
 so nothing records it); the apply requires the real one and the button refuses a short one.
+
+**A8. Not changed: the primary button's contrast.** axe measures the brand red primary button
+(`--primary` behind `--primary-foreground`) at 4.3:1, under WCAG AA's 4.5:1 for 14px text. It is the
+same on every primary button in the app, so it is a design-system token question, not this build's;
+the bulk spec excludes exactly that rule on `bg-primary` buttons and nothing else. *Owen to decide*
+whether to darken the token.
