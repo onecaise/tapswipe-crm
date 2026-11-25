@@ -51,6 +51,15 @@ Not in the query or its tests, which track tables (`create table`). One view exi
 | --- | --- | --- | --- | --- | --- |
 | `merchant_list` | `20261124120000_merchant_list_view.sql`, restated by `20261125120000_merchant_list_export_columns.sql` | none | SELECT | none | The merchants list page (phase 1a of `docs/design/merchants-and-dashboard.md`) and, since phase 1b, the rows `export-merchants` writes (read through the caller-scoped client, so still no `service_role` grant). **`security_invoker = true`**, so the caller's `merchants` and `profiles` policies apply; without it the view would run as its owner and bypass RLS. `20261125120000` appends `street`, `zip`, `split_company_pct` and `agent_code` and restates both the option and the grants. Each migration revokes all from every Data API role first (the local stack's default ACL would otherwise give `service_role` extra privileges). Pinned by `tests/rls/merchant-list-view.test.ts` and `tests/rls/merchant-bulk.test.ts`. |
 
+## Column grants on an older table
+
+`merchants` predates the cutoff, so it is not in the query. Since
+`20261125160000_merchants_column_update_grants.sql`, `authenticated` holds SELECT, INSERT and DELETE on
+the table and UPDATE on `dba, legal_business_name, mid, status, street, city, state, zip, date_added`
+only; `agent_id` and `processor` change through the audited `move_merchants()` /
+`set_merchants_processor()`. Pinned by `tests/rls/grants.test.ts` ("gives authenticated the 13
+non-secret tables").
+
 ## Functions
 
 Not in the query either (it reads `role_table_grants`). Every function below carries `revoke all … from

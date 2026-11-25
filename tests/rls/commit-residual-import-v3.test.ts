@@ -317,7 +317,9 @@ describe("the owner (and the MID) is re-resolved at commit: refused, never re-pa
 
   it("refuses when the merchant's owner changed between Read and Commit", async () => {
     const { id } = await batchWith(db, [{ mid: "MID-AGENT-1" }]);
-    await asUser(db, ADMIN_ID);
+    // As the owner role: since 20261125160000 no client may write agent_id
+    // (move_merchants() is the path), and the commit must refuse whoever moved it.
+    await asPlatform(db);
     await db.exec(`update merchants set agent_id = '${OTHER_AGENT_ID}' where mid = 'MID-AGENT-1'`);
     const error = await refused(db, id);
     expect(error.code).toBe("PT409");
@@ -848,28 +850,32 @@ describe("set_merchant_split", () => {
 
   it("is the only way in: a direct UPDATE of either half is refused, an admin's too", async () => {
     for (const column of ["split_agent_pct = 40, split_company_pct = 60", "split_company_pct = 60"]) {
+      // A client -- an admin's included -- holds no UPDATE on either column
+      // since 20261125160000, so it is refused before the trigger runs...
       await asUser(db, ADMIN_ID);
+      const denied = await attempt(() => db.exec(`update merchants set ${column} where mid = 'MID-AGENT-1'`));
+      expect(denied?.code, column).toBe("42501");
+      // ...and the trigger refuses any writer the grant does not stop.
+      await asPlatform(db);
       const error = await attempt(() => db.exec(`update merchants set ${column} where mid = 'MID-AGENT-1'`));
       expect(error?.code, column).toBe("PT409");
       expect(error?.message).toMatch(/^A merchant's split rate is changed only with its Split control/);
     }
-    // A same-value write (the form saving other fields) is not a change.
-    await asUser(db, ADMIN_ID);
-    await db.exec(`update merchants set split_agent_pct = 50, dba = 'Renamed' where mid = 'MID-AGENT-1'`);
+    // A same-value write is not a change.
     await asPlatform(db);
+    await db.exec(`update merchants set split_agent_pct = 50, dba = 'Renamed' where mid = 'MID-AGENT-1'`);
   });
 });
 
 describe("moving a merchant while it has a live share", () => {
   it("is refused; with no share, or a settled one, it is allowed", async () => {
     const id = (await rows<{ id: number }>(db, `select id from merchants where mid = 'MID-AGENT-1'`))[0].id;
+    // The trigger under test, as the owner role: no client may write
+    // agent_id since 20261125160000, and move_merchants() checks the same
+    // rule first (tests/rls/merchant-bulk.test.ts).
     const move = async () => {
-      await asUser(db, ADMIN_ID);
-      try {
-        await db.exec(`update merchants set agent_id = '${OTHER_AGENT_ID}' where id = ${id}`);
-      } finally {
-        await asPlatform(db);
-      }
+      await asPlatform(db);
+      await db.exec(`update merchants set agent_id = '${OTHER_AGENT_ID}' where id = ${id}`);
     };
     const [{ m }] = await rows<{ m: string }>(db, `select to_char(date_trunc('month', now()) + interval '2 months', 'YYYY-MM-DD') as m`);
     // A share starting in the future is live too.

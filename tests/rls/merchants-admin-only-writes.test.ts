@@ -225,7 +225,7 @@ async function repWrites(target: TestDb): Promise<{
 }> {
   await asUser(target, AGENT_ID);
   const updated =
-    (await target.query(`update merchants set processor = 'Square' where dba = 'Agent Active Co'`))
+    (await target.query(`update merchants set status = 'other' where dba = 'Agent Active Co'`))
       .affectedRows ?? 0;
   const deleted =
     (await target.query(`delete from merchants where dba = 'Agent Active Co'`)).affectedRows ?? 0;
@@ -258,7 +258,7 @@ describe("merchant writes are admin-only", () => {
     expect(
       await count(
         db,
-        `select count(*) from merchants where dba = 'Agent Active Co' and processor = 'TSYS'`,
+        `select count(*) from merchants where dba = 'Agent Active Co' and status = 'active' and processor = 'TSYS'`,
       ),
     ).toBe(1);
     expect(await count(db, `select count(*) from merchants where dba = 'My New Co'`)).toBe(0);
@@ -267,9 +267,14 @@ describe("merchant writes are admin-only", () => {
   it("an admin updates, creates and deletes any rep's merchant", async () => {
     await asUser(db, ADMIN_ID);
     const updated = await db.query(
-      `update merchants set processor = 'Square' where dba = 'Agent Active Co'`,
+      `update merchants set status = 'other' where dba = 'Agent Active Co'`,
     );
     expect(updated.affectedRows).toBe(1);
+    // The owner and the processor are outside the column grant since
+    // 20261125160000: an admin changes them through the audited functions.
+    await expect(
+      db.query(`update merchants set processor = 'Square' where dba = 'Agent Active Co'`),
+    ).rejects.toThrow(/permission denied for table merchants/);
 
     await db.query(
       `insert into merchants (agent_id, dba, city, state)
@@ -398,7 +403,7 @@ describe("every MID change is audited", () => {
     await db.query(
       `update merchants set mid = 'MID-AGENT-1', dba = 'Agent Active Co' where id = ${id}`,
     );
-    await db.query(`update merchants set processor = 'Square' where id = ${id}`);
+    await db.query(`update merchants set status = 'other' where id = ${id}`);
 
     expect(await midAudit(db)).toEqual([]);
   });
@@ -466,6 +471,26 @@ async function allAudit(target: TestDb): Promise<AuditRow[]> {
   return rows<AuditRow>(target, `select actor_id, action, row_id from audit_log order by id`);
 }
 
+/**
+ * An admin moves merchants the only way there is since 20261125160000:
+ * move_merchants(), previewed and then applied with the preview's map.
+ */
+async function moveAsAdmin(target: TestDb, where: string, to: string): Promise<void> {
+  await asPlatform(target);
+  const ids = (await rows<{ id: number }>(target, `select id from merchants where ${where} order by id`)).map((r) => r.id);
+  await asUser(target, ADMIN_ID);
+  try {
+    const list = `array[${ids.join(", ")}]::int[]`;
+    const [{ r }] = await rows<{ r: { entries: { merchant_id: number; from: string }[] } }>(
+      target, `select move_merchants(${list}, '${to}', 'Book handed over by the admin.') as r`);
+    const expected = JSON.stringify(Object.fromEntries(r.entries.map((e) => [String(e.merchant_id), e.from])));
+    await target.query(
+      `select move_merchants(${list}, '${to}', 'Book handed over by the admin.', '${expected}'::jsonb, true)`);
+  } finally {
+    await asPlatform(target);
+  }
+}
+
 describe("an admin decides who owns a merchant", () => {
   beforeEach(async () => {
     await asPlatform(db);
@@ -492,15 +517,13 @@ describe("an admin decides who owns a merchant", () => {
     expect(await visibleTo(db, AGENT_ID, "Agent Active Co")).toBe(1);
     expect(await visibleTo(db, OTHER_AGENT_ID, "Agent Active Co")).toBe(0);
 
-    await asUser(db, ADMIN_ID);
-    const moved = await db.query(
-      `update merchants set agent_id = '${OTHER_AGENT_ID}' where id = ${id}`,
-    );
-    expect(moved.affectedRows).toBe(1);
+    await moveAsAdmin(db, `id = ${id}`, OTHER_AGENT_ID);
 
     expect(await visibleTo(db, AGENT_ID, "Agent Active Co")).toBe(0);
     expect(await visibleTo(db, OTHER_AGENT_ID, "Agent Active Co")).toBe(1);
+    // The function's own row (with the reason), then the trigger's.
     expect(await allAudit(db)).toEqual([
+      { actor_id: ADMIN_ID, action: "move_merchant", row_id: String(id) },
       { actor_id: ADMIN_ID, action: "record_reassigned", row_id: String(id) },
     ]);
   });
@@ -513,9 +536,9 @@ describe("an admin decides who owns a merchant", () => {
       delete from audit_log;
     `);
     const id = await merchantId(db, "Admin Kept Co");
-    await asUser(db, ADMIN_ID);
-    await db.query(`update merchants set agent_id = '${AGENT_ID}' where id = ${id}`);
+    await moveAsAdmin(db, `id = ${id}`, AGENT_ID);
     expect(await allAudit(db)).toEqual([
+      { actor_id: ADMIN_ID, action: "move_merchant", row_id: String(id) },
       { actor_id: ADMIN_ID, action: "record_reassigned", row_id: String(id) },
     ]);
   });
@@ -524,14 +547,19 @@ describe("an admin decides who owns a merchant", () => {
     const mine = await merchantId(db, "Agent Active Co");
     const theirs = await merchantId(db, "Other Active Co");
 
+    // Refused by the column grant (20261125160000) before the policy runs,
+    // and move_merchants() refuses a rep outright (PT403).
     await asUser(db, AGENT_ID);
-    const give = await db.query(
+    for (const sql of [
       `update merchants set agent_id = '${OTHER_AGENT_ID}' where id = ${mine}`,
-    );
-    const take = await db.query(
       `update merchants set agent_id = '${AGENT_ID}' where id = ${theirs}`,
-    );
-    expect([give.affectedRows, take.affectedRows]).toEqual([0, 0]);
+    ]) {
+      await expect(db.query(sql)).rejects.toThrow(/permission denied for table merchants/);
+    }
+    const viaFunction = await db
+      .query(`select move_merchants(array[${mine}, ${theirs}]::int[], '${AGENT_ID}', 'Taking the whole territory.')`)
+      .then(() => null, (error: { code?: string }) => error);
+    expect(viaFunction?.code).toBe("PT403");
 
     await asPlatform(db);
     const owners = await rows<{ id: number; agent_id: string }>(
@@ -553,14 +581,23 @@ describe("an admin decides who owns a merchant", () => {
 
     // Since 20261030160000 a merchant with a live share is not moved: the
     // share's signer must stay its owner (memo §2.5, A22).
+    // move_merchants() names the refusal (and its apply would raise PT409)...
+    await asPlatform(db);
+    const [{ id: sharedId }] = await rows<{ id: number }>(db, `select id from merchants where mid = '${SHARED_MID}'`);
     await asUser(db, ADMIN_ID);
+    const [{ r: preview }] = await rows<{ r: { entries: { code: string | null }[] } }>(
+      db, `select move_merchants(array[${sharedId}]::int[], '${OTHER_AGENT_ID}', 'Book handed over by the admin.') as r`);
+    expect(preview.entries.map((e) => e.code)).toEqual(["live_share"]);
+    // ...and the trigger is still the backstop for any writer the grant does
+    // not stop -- the owner role the definer functions run as.
+    await asPlatform(db);
     const refused = await db
       .query(`update merchants set agent_id = '${OTHER_AGENT_ID}' where mid = '${SHARED_MID}'`)
       .then(() => null, (error: { code?: string; message: string }) => error);
     expect(refused?.code).toBe("PT409");
     expect(refused?.message).toBe("This merchant has a shared-account split. End it before moving the merchant.");
     // An unshared one moves, and no line or share changes either way.
-    await db.query(`update merchants set agent_id = '${OTHER_AGENT_ID}' where mid = 'MID-AGENT-1'`);
+    await moveAsAdmin(db, "mid = 'MID-AGENT-1'", OTHER_AGENT_ID);
 
     expect(await snapshotOf(db, "merchant_rep_shares")).toBe(sharesBefore);
     expect(await snapshotOf(db, "rep_payout_rows")).toBe(ledgerBefore);
@@ -570,8 +607,7 @@ describe("an admin decides who owns a merchant", () => {
     // Until phase 7 the commit followed the file's Agent #, so a move did not
     // change who was paid. The payee is now the merchant's owner: a merchant
     // moved before its month is read is paid to its new owner.
-    await asUser(db, ADMIN_ID);
-    await db.query(`update merchants set agent_id = '${OTHER_AGENT_ID}' where mid = 'MID-AGENT-1'`);
+    await moveAsAdmin(db, "mid = 'MID-AGENT-1'", OTHER_AGENT_ID);
     await asPlatform(db);
     const batch = await insertBatch(db, { fileName: "owner.xlsx" });
     await stageForCommit(db, batch, [{ mid: "MID-AGENT-1", volume: "100.00", residual: "40.00" }]);
@@ -595,9 +631,11 @@ describe("an admin decides who owns a merchant", () => {
         `drop trigger merchants_audit_cross_agent on merchants; delete from audit_log;`,
       );
       const id = await merchantId(broken, "Agent Active Co");
-      await asUser(broken, ADMIN_ID);
-      await broken.query(`update merchants set agent_id = '${OTHER_AGENT_ID}' where id = ${id}`);
-      expect(await allAudit(broken)).toEqual([]);
+      await moveAsAdmin(broken, `id = ${id}`, OTHER_AGENT_ID);
+      // Only the function's own row: the record_reassigned row is the trigger's.
+      expect(await allAudit(broken)).toEqual([
+        { actor_id: ADMIN_ID, action: "move_merchant", row_id: String(id) },
+      ]);
     } finally {
       await broken.close();
     }

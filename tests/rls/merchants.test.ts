@@ -161,13 +161,13 @@ describe("merchants write scoping", () => {
   it("does not let an agent reassign their own merchant to someone else", async () => {
     await asUser(db, AGENT_ID);
 
-    // Since 20261021120000 the update policy's USING is is_admin(), so a rep's
-    // update matches nothing at all: a silent no-op rather than the `with
-    // check` error this used to be. The row count is the assertion.
-    const result = await db.query(
-      `update merchants set agent_id = '${OTHER_AGENT_ID}' where dba = 'Agent Active Co';`,
-    );
-    expect(result.affectedRows).toBe(0);
+    // Since 20261125160000 authenticated holds no UPDATE on agent_id at all
+    // (move_merchants() is the only way to change an owner), so the attempt
+    // is refused outright -- before 20261021120000's is_admin() USING clause
+    // would even have filtered it to a silent no-op.
+    await expect(
+      db.query(`update merchants set agent_id = '${OTHER_AGENT_ID}' where dba = 'Agent Active Co';`),
+    ).rejects.toThrow(/permission denied for table merchants/);
 
     await asPlatform(db);
     const [m] = await rows<MerchantRow>(
@@ -221,9 +221,10 @@ describe("merchants write scoping", () => {
       `select updated_at, created_at from merchants where dba = 'Agent Active Co'`,
     );
 
+    // status, a column authenticated may still update (20261125160000).
     await asUser(db, ADMIN_ID);
     await db.exec(
-      `update merchants set processor = 'Square' where dba = 'Agent Active Co';`,
+      `update merchants set status = 'other' where dba = 'Agent Active Co';`,
     );
 
     await asPlatform(db);
@@ -241,26 +242,30 @@ describe("merchants write scoping", () => {
   });
 
   it("does not let the client dictate updated_at", async () => {
-    // As the admin: a rep's update would match no row (20261021120000) and
-    // the year assertion below would pass without the trigger running.
+    // Two layers now. Since 20261125160000 a client cannot even NAME
+    // updated_at in an UPDATE (it is outside authenticated's column grant),
+    // an admin's included:
     await asUser(db, ADMIN_ID);
+    await expect(
+      db.exec(`update merchants set status = 'other', updated_at = '2000-01-01T00:00:00Z'
+               where dba = 'Agent Active Co'`),
+    ).rejects.toThrow(/permission denied for table merchants/);
 
-    // The trigger overwrites whatever is supplied, so a wrong clock or a
-    // hostile client can't backdate a row. This is why the form doesn't send
-    // the column at all.
+    // And the trigger still overwrites whatever is supplied, for the one
+    // writer the grant does not stop -- the owner role the definer functions
+    // run as -- so a wrong clock cannot backdate a row either.
+    await asPlatform(db);
     await db.exec(`
       update merchants
-      set processor = 'Square', updated_at = '2000-01-01T00:00:00Z'
+      set status = 'other', updated_at = '2000-01-01T00:00:00Z'
       where dba = 'Agent Active Co';
     `);
-
-    await asPlatform(db);
-    const [after] = await rows<{ updated_at: string; processor: string }>(
+    const [after] = await rows<{ updated_at: string; status: string }>(
       db,
-      `select updated_at, processor from merchants where dba = 'Agent Active Co'`,
+      `select updated_at, status from merchants where dba = 'Agent Active Co'`,
     );
 
-    expect(after.processor).toBe("Square");
+    expect(after.status).toBe("other");
     expect(new Date(after.updated_at).getUTCFullYear()).toBeGreaterThan(2000);
   });
 
@@ -269,15 +274,20 @@ describe("merchants write scoping", () => {
     // refused: the rep's update matches no row.
     await asUser(db, AGENT_ID);
 
+    // A column the grant still covers: filtered by the policy, no row.
     const result = await db.query(
-      `update merchants set processor = 'Square' where dba = 'Agent Active Co';`,
+      `update merchants set status = 'inactive' where dba = 'Agent Active Co';`,
     );
     expect(result.affectedRows).toBe(0);
+    // A column it does not (20261125160000): refused outright.
+    await expect(
+      db.query(`update merchants set processor = 'Square' where dba = 'Agent Active Co';`),
+    ).rejects.toThrow(/permission denied for table merchants/);
 
     await asPlatform(db);
     const [{ n }] = await rows<CountRow>(
       db,
-      `select count(*)::int as n from merchants where dba = 'Agent Active Co' and processor = 'TSYS'`,
+      `select count(*)::int as n from merchants where dba = 'Agent Active Co' and processor = 'TSYS' and status = 'active'`,
     );
     expect(n).toBe(1);
   });
@@ -285,10 +295,21 @@ describe("merchants write scoping", () => {
   it("lets an admin update a rep's merchant", async () => {
     await asUser(db, ADMIN_ID);
 
+    // Every column the edit form still sends (20261125160000)...
     const result = await db.query(
-      `update merchants set processor = 'Square' where dba = 'Agent Active Co';`,
+      `update merchants set dba = 'Agent Active Co', legal_business_name = 'Renamed LLC', mid = 'MID-AGENT-1',
+              status = 'other', street = '1 Main St', city = 'Nashville', state = 'TN', zip = '37201',
+              date_added = current_date
+        where dba = 'Agent Active Co';`,
     );
     expect(result.affectedRows).toBe(1);
+    // ...but not the owner or the processor: those go through the audited
+    // move_merchants() / set_merchants_processor() (tests/rls/merchant-bulk.test.ts).
+    for (const set of [`agent_id = '${OTHER_AGENT_ID}'`, "processor = 'Square'"]) {
+      await expect(
+        db.query(`update merchants set ${set} where dba = 'Agent Active Co';`),
+      ).rejects.toThrow(/permission denied for table merchants/);
+    }
   });
 
   it("does not let an agent delete even their own merchant", async () => {
@@ -482,7 +503,12 @@ describe("merchant split must total 100", () => {
     // write path), so this runs under the flag that function sets, to reach
     // the constraint this test is about. The guard is pinned in
     // tests/rls/commit-residual-import-v3.test.ts.
-    await asUser(db, ADMIN_ID);
+    //
+    // As the owner role since 20261125160000: authenticated holds no UPDATE on
+    // the split columns at all, so a client write is refused before the guard
+    // or the CHECK. The owner is the role set_merchant_split() writes as, and
+    // a CHECK binds it like anyone.
+    await asPlatform(db);
     await expect(
       db.exec(`select set_config('tapswipe.merchant_split_write', 'on', false);
                update merchants set split_agent_pct = 40 where id = ${m.id}`),

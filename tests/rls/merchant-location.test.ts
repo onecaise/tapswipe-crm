@@ -105,19 +105,21 @@ describe("an existing merchant with no location stays editable", () => {
 
     // Merchants are admin-only to change. The rep's update is filtered, not
     // refused, so the row count is the assertion.
+    // (legal_business_name: a column the form still writes; processor has
+    // been outside the client's column grant since 20261125160000.)
     await asUser(db, AGENT_ID);
     const rep = await db.query(
-      `update merchants set processor = 'PayBright' where dba = 'Agent Active Co'`,
+      `update merchants set legal_business_name = 'Renamed LLC' where dba = 'Agent Active Co'`,
     );
     expect(rep.affectedRows).toBe(0);
 
     await asUser(db, ADMIN_ID);
     const admin = await db.query(
-      `update merchants set processor = 'PayBright' where dba = 'Agent Active Co'`,
+      `update merchants set legal_business_name = 'Renamed LLC' where dba = 'Agent Active Co'`,
     );
     expect(admin.affectedRows).toBe(1);
     await asPlatform(db);
-    await db.exec(`update merchants set processor = 'TSYS' where dba = 'Agent Active Co'`);
+    await db.exec(`update merchants set legal_business_name = 'Agent Active Co LLC' where dba = 'Agent Active Co'`);
   });
 });
 
@@ -240,14 +242,16 @@ describe("once a merchant has a location", () => {
   });
 
   it("still lets an admin edit every other column", async () => {
+    // (A column the form still writes; processor goes through
+    // set_merchants_processor() since 20261125160000.)
     await asUser(db, ADMIN_ID);
-    await db.exec(`update merchants set processor = 'Red Fynn' where dba = 'Agent Inactive Co'`);
+    await db.exec(`update merchants set legal_business_name = 'Red Fynn LLC' where dba = 'Agent Inactive Co'`);
     await asPlatform(db);
-    const [m] = await rows<{ processor: string }>(
+    const [m] = await rows<{ legal_business_name: string }>(
       db,
-      `select processor from merchants where dba = 'Agent Inactive Co'`,
+      `select legal_business_name from merchants where dba = 'Agent Inactive Co'`,
     );
-    expect(m.processor).toBe("Red Fynn");
+    expect(m.legal_business_name).toBe("Red Fynn LLC");
   });
 
   it("does not let the owning rep add or change a location (20261021120000)", async () => {

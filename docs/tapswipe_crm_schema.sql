@@ -19404,6 +19404,48 @@ grant execute on function set_merchants_processor(int[], text, text, jsonb, bool
   to authenticated, service_role;
 
 -- =====================================================================
+-- MERCHANTS: OWNER AND PROCESSOR ONLY THROUGH THE AUDITED FUNCTIONS
+-- (20261125160000) — phase 2d of docs/design/merchants-and-dashboard.md
+-- (§1.6, decision 7).
+--
+-- Matches docs/tapswipe_crm_schema.sql, which was updated first.
+--
+-- Until now the merchant form could move a merchant to another rep's book, or
+-- change its processor, with a plain browser UPDATE: no reason asked, and no
+-- audit row at all when the admin happened to own the merchant. Since
+-- 20261125140000/150000 both have an audited, reason-required, preview-first
+-- path (move_merchants(), set_merchants_processor()), reached from the list's
+-- bulk bar and the merchant page's Admin menu. This makes those the ONLY path,
+-- the way CLAUDE.md says an immutable column is made: a GRANT, not a policy.
+--
+--   * authenticated loses table-wide UPDATE on merchants and gets UPDATE on
+--     the edit form's remaining columns only: dba, legal_business_name, mid,
+--     status, street, city, state, zip, date_added. (date_added is on the form
+--     too; the design's list omitted it, docs/claude/merchants-build-decisions.md
+--     B3.) agent_id and processor are not among them, so a client UPDATE that
+--     names either is refused with "permission denied for table merchants",
+--     an admin's included.
+--   * The policies are unchanged: UPDATE is still admin-only by policy
+--     (20261021120000), so a rep can update no column of any row.
+--   * Nothing else changes. SELECT, INSERT (the form's create still picks the
+--     owner -- an INSERT, not an UPDATE) and DELETE keep their grants. The
+--     definer writers -- move_merchants, set_merchants_processor,
+--     set_merchants_status, set_merchant_split, approve_pre_app,
+--     commit_merchant_import -- run as the owner and are unaffected; a
+--     trigger's write to NEW (set_updated_at) needs no column privilege.
+--   * service_role keeps its table grants (fixtures and teardowns).
+--   * split_agent_pct / split_company_pct were already write-protected by
+--     guard_merchant_split_and_owner(); now they are outside the grant too.
+--     pre_app_id, created_at, updated_at and id are not client-writable.
+--
+-- Revoking table-wide UPDATE also removes every column's UPDATE that the
+-- table grant implied; the column grant below then adds back exactly these.
+-- =====================================================================
+revoke update on merchants from authenticated;
+grant update (dba, legal_business_name, mid, status, street, city, state, zip, date_added)
+  on merchants to authenticated;
+
+-- =====================================================================
 -- GHOST SHEET CONVERSION — Tier 2. Plain function, NOT security definer:
 -- the caller owns both rows, so letting their own RLS scope the reads and
 -- writes is safer than re-implementing the ownership check by hand. One

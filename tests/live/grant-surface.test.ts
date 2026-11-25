@@ -271,10 +271,20 @@ describe("processors over PostgREST (phase 1, docs/design/intake-and-reports.md)
   });
 
   it("refuses a free-text merchant processor from an admin's session", async () => {
+    // Since 20261125160000 the client holds no UPDATE on merchants.processor
+    // at all -- an admin's session included -- so the write is refused by the
+    // column grant before the foreign key is reached...
     const { error } = await userClient(fx.tokens.admin)
       .from("merchants")
       .update({ processor: "First Data" })
       .eq("id", fx.merchantIds.owner);
-    expect(error?.code).toBe("23503");
+    expect(error?.code).toBe("42501");
+    expect(error?.message).toMatch(/permission denied for table merchants/);
+    // ...and the one path that can set it refuses the free text by name.
+    const { data, error: rpcError } = await userClient(fx.tokens.admin).rpc("set_merchants_processor", {
+      merchant_ids: [fx.merchantIds.owner], processor_code: "First Data", reason: "Live test: free text.",
+    });
+    expect(rpcError).toBeNull();
+    expect((data as { entries: { code: string }[] }).entries.map((e) => e.code)).toEqual(["unknown_processor"]);
   });
 });

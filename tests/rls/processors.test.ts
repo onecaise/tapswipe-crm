@@ -215,9 +215,23 @@ describe("who can read and write processors", () => {
 describe("merchants.processor", () => {
   it("an admin sets a listed processor, clears it, and is refused free text", async () => {
     const id = await idOf("merchants", "dba", "Agent Active Co");
+    // An admin sets it through set_merchants_processor() since 20261125160000
+    // (the client holds no UPDATE on the column), previewed then applied.
+    const setAsAdmin = async (code: string | null, from: string | null) => {
+      await asUser(db, ADMIN_ID);
+      const literal = code === null ? "null" : `'${code}'`;
+      await db.exec(`select set_merchants_processor(array[${id}]::int[], ${literal}, 'Processor corrected by ops.',
+                                                    jsonb_build_object('${id}', ${from === null ? "null::text" : `'${from}'`}), true)`);
+    };
+    await setAsAdmin("Netevia HQ", "TSYS");
+    await setAsAdmin(null, "Netevia HQ");
+    // Free text never reaches the column: the function refuses it by name...
     await asUser(db, ADMIN_ID);
-    await db.exec(`update merchants set processor = 'Netevia HQ' where id = ${id}`);
-    await db.exec(`update merchants set processor = null where id = ${id}`);
+    const [{ r }] = await rows<{ r: { entries: { code: string }[] } }>(
+      db, `select set_merchants_processor(array[${id}]::int[], 'First Data', 'Processor corrected by ops.') as r`);
+    expect(r.entries.map((e) => e.code)).toEqual(["unknown_processor"]);
+    // ...and the foreign key binds whoever writes it (the owner role here).
+    await asPlatform(db);
     expect(
       await failure(`update merchants set processor = 'First Data' where id = ${id}`),
     ).toMatch(/merchants_processor_fkey/);

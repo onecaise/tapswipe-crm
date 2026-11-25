@@ -1819,12 +1819,23 @@ describe("a shared account, through upload, preview and commit (v3)", () => {
   });
 
   it("refuses, over PostgREST, moving a merchant that has a live share", async () => {
-    const { error } = await userClient(fixtures.tokens.admin)
-      .from("merchants")
-      .update({ agent_id: fixtures.userIds.intruder })
-      .eq("id", merchants.shared);
+    // A move goes through move_merchants() since 20261125160000 (the client
+    // holds no UPDATE on agent_id); its apply refuses the shared merchant,
+    // all or nothing, naming the refusal.
+    const asAdmin = userClient(fixtures.tokens.admin);
+    const { data: owner } = await adminClient().from("merchants").select("agent_id").eq("id", merchants.shared).single();
+    const { error } = await asAdmin.rpc("move_merchants", {
+      merchant_ids: [merchants.shared], to_agent_id: fixtures.userIds.intruder, reason: "Live test: moving a shared one.",
+      expected: { [String(merchants.shared)]: owner!.agent_id }, apply: true,
+    });
     expect(error?.code).toBe("PT409");
-    expect(error?.message).toBe("This merchant has a shared-account split. End it before moving the merchant.");
+    expect(JSON.parse(error!.details!)).toEqual([{
+      merchant_id: merchants.shared, code: "live_share",
+      message: "This merchant has a shared-account split. End it before moving the merchant.",
+    }]);
+    // And the direct write is refused by the grant.
+    const direct = await asAdmin.from("merchants").update({ agent_id: fixtures.userIds.intruder }).eq("id", merchants.shared);
+    expect(direct.error?.code).toBe("42501");
   });
 
   it("previews nothing to warn about, and blocks nothing", async () => {

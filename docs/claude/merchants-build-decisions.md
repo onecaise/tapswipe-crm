@@ -66,3 +66,30 @@ so nothing records it); the apply requires the real one and the button refuses a
 same on every primary button in the app, so it is a design-system token question, not this build's;
 the bulk spec excludes exactly that rule on `bg-primary` buttons and nothing else. *Owen to decide*
 whether to darken the token.
+
+## Part B — merchant page
+
+**B1. Tabs live in a `(tabs)` route group.** The design leaves open how `print/` escapes the tab
+layout ("its own route group or the layout skips the tab bar"). *Chosen:* the tab pages sit in
+`app/(app)/merchants/[id]/(tabs)/`, with the layout there; `edit/` and `print/` stay beside the group
+and get no tab bar. No URL changes.
+
+**B2. The Residuals tab shows a rep every one of their own lines for the merchant**, adjustment lines
+included, exactly as RLS returns them and as their statement labels them; the design names import
+and override lines and is silent on adjustments, which the statement already shows the rep.
+
+**B3. `date_added` stays client-writable in phase 2d.** The design's column list for the merchant
+form's UPDATE grant omits `date_added`, but the edit form has always sent it and it does not change
+who is paid. *Chosen:* it is in the grant, so the form keeps working; `agent_id` and `processor` are
+out, as decided.
+
+**B4. The edit form on an existing merchant no longer shows the owner and processor controls**; it
+says where they change (the Admin menu) instead. Creating a merchant still picks both (an INSERT).
+
+**B5. Existing tests that moved a merchant or set its processor with a client UPDATE** now do it the
+way the product does — `move_merchants()` / `set_merchants_processor()`, previewed then applied — or,
+where the test is about a trigger or a constraint that binds every writer, as the owner role (the role
+the definer functions write as). Each kept its assertion; the rep and admin refusals are now stricter
+(a `permission denied` from the grant, not a silent zero-row update). Files: `tests/rls/merchants`,
+`merchants-admin-only-writes`, `audit-trigger`, `commit-residual-import-v3`, `merchant-default-rate`,
+`merchant-location`, `processors`, `grants`; `tests/live/grant-surface`, `residual-import`.

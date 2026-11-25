@@ -155,8 +155,12 @@ describe("a snapshot, never a link", () => {
   it("moving a merchant to another rep does not re-rate it", async () => {
     await setRepSplit(db, OTHER_AGENT_ID, "10");
     const id = await create(db, AGENT_ID, "Moved Co");
+    // Moved the admin's way since 20261125160000: move_merchants(), previewed then applied.
     await asUser(db, ADMIN_ID);
-    await db.exec(`update merchants set agent_id = '${OTHER_AGENT_ID}' where id = ${id}`);
+    await db.exec(`select move_merchants(array[${id}]::int[], '${OTHER_AGENT_ID}', 'Handing the book over.',
+                                         jsonb_build_object('${id}', '${AGENT_ID}'), true)`);
+    await asPlatform(db);
+    expect((await rows<{ agent_id: string }>(db, `select agent_id from merchants where id = ${id}`))[0].agent_id).toBe(OTHER_AGENT_ID);
     expect(await splitOf(db, id)).toEqual({ a: "50.00", c: "50.00" });
   });
 });

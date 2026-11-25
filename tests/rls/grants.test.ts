@@ -108,9 +108,31 @@ describe("grant surface after all migrations", () => {
   it("gives authenticated the 13 non-secret tables and nothing on the secrets tables", async () => {
     const db = await createTestDb();
 
-    expect(await tablePrivileges(db, "authenticated", "merchants")).toEqual(
-      ALL_TABLE_PRIVILEGES,
-    );
+    // merchants lost its TABLE-wide UPDATE in 20261125160000: the edit form's
+    // columns are granted one by one, and the owner and the processor are not
+    // among them (move_merchants() / set_merchants_processor() are the path).
+    expect(await tablePrivileges(db, "authenticated", "merchants")).toEqual([
+      "DELETE",
+      "INSERT",
+      "SELECT",
+    ]);
+    {
+      const [cols] = await rows<{ granted: string[]; withheld: string[] }>(
+        db,
+        `select array_agg(column_name::text order by column_name::text)
+                  filter (where has_column_privilege('authenticated', 'public.merchants', column_name, 'UPDATE')) as granted,
+                array_agg(column_name::text order by column_name::text)
+                  filter (where not has_column_privilege('authenticated', 'public.merchants', column_name, 'UPDATE')) as withheld
+           from information_schema.columns
+          where table_schema = 'public' and table_name = 'merchants'`,
+      );
+      expect(cols.granted).toEqual([
+        "city", "date_added", "dba", "legal_business_name", "mid", "state", "status", "street", "zip",
+      ]);
+      expect(cols.withheld).toEqual(expect.arrayContaining([
+        "agent_id", "processor", "split_agent_pct", "split_company_pct", "pre_app_id", "updated_at", "created_at", "id",
+      ]));
+    }
 
     // tasks keeps all four, and this pins why: unlike notes it has an UPDATE
     // policy (`completed` is a checkbox whose purpose is to be toggled), and an

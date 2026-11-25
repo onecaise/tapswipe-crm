@@ -112,8 +112,9 @@ describe("cross-agent mutations are logged", () => {
   it("records an admin updating another agent's merchant", async () => {
     const id = await merchantId(db, "Agent Active Co");
 
+    // status: a column the client may still update (20261125160000).
     await asUser(db, ADMIN_ID);
-    await db.exec(`update merchants set processor = 'Square' where id = ${id}`);
+    await db.exec(`update merchants set status = 'other' where id = ${id}`);
 
     expect(await auditRows(db)).toEqual([
       {
@@ -170,12 +171,20 @@ describe("cross-agent mutations are logged", () => {
     `);
     const id = await merchantId(db, "Admin Own Co");
 
+    // Since 20261125160000 an admin moves a merchant only through
+    // move_merchants() (previewed, then applied), which writes its own
+    // move_merchant row; the trigger's row is the one under test here.
     await asUser(db, ADMIN_ID);
+    const [{ r }] = await rows<{ r: { entries: { merchant_id: number; from: string }[] } }>(
+      db,
+      `select move_merchants(array[${id}]::int[], '${OTHER_AGENT_ID}', 'Handing the book over.') as r`,
+    );
+    const expected = JSON.stringify({ [String(id)]: r.entries[0].from });
     await db.exec(
-      `update merchants set agent_id = '${OTHER_AGENT_ID}' where id = ${id}`,
+      `select move_merchants(array[${id}]::int[], '${OTHER_AGENT_ID}', 'Handing the book over.', '${expected}'::jsonb, true)`,
     );
 
-    expect(await auditRows(db)).toEqual([
+    expect((await auditRows(db)).filter((a) => a.action !== "move_merchant")).toEqual([
       {
         actor_id: ADMIN_ID,
         action: "record_reassigned",
@@ -577,7 +586,7 @@ describe("the trigger cannot be defeated by the grant it runs against", () => {
 
     const id = await merchantId(db, "Agent Active Co");
     await asUser(db, ADMIN_ID);
-    await db.exec(`update merchants set processor = 'Netevia HQ' where id = ${id}`);
+    await db.exec(`update merchants set status = 'other' where id = ${id}`);
 
     // The write landed anyway, and the admin's UPDATE was not rejected.
     expect(await auditRows(db)).toHaveLength(1);
@@ -591,7 +600,7 @@ describe("the trigger cannot be defeated by the grant it runs against", () => {
     const id = await merchantId(db, "Agent Active Co");
 
     await asUser(db, ADMIN_ID);
-    await db.exec(`update merchants set processor = 'Square' where id = ${id}`);
+    await db.exec(`update merchants set status = 'other' where id = ${id}`);
 
     expect((await auditRows(db))[0].actor_id).toBe(ADMIN_ID);
   });

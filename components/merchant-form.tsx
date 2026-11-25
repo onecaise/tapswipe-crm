@@ -150,9 +150,17 @@ export function MerchantForm({
         // update the policy refuses returns no error and touches nothing —
         // this form would otherwise report a successful save that never
         // happened. Since 20261021120000 only an admin passes that policy.
+        //
+        // The owner and the processor are NOT sent on an edit: since
+        // 20261125160000 authenticated holds UPDATE on the form's other
+        // columns only, and those two change through the Admin menu's
+        // audited, reason-required move and processor actions.
+        const { agent_id: _owner, processor: _processor, ...editable } = payload;
+        void _owner;
+        void _processor;
         const { error: updateError, count } = await supabase
           .from("merchants")
-          .update(payload, { count: "exact" })
+          .update(editable, { count: "exact" })
           .eq("id", merchant.id);
 
         if (updateError) throw updateError;
@@ -195,7 +203,7 @@ export function MerchantForm({
         <CardTitle>{isEdit ? "Edit merchant" : "New merchant"}</CardTitle>
         <CardDescription>
           {isEdit
-            ? "Only admins can change merchant information. Changing the owner moves the merchant to that rep's book."
+            ? "Only admins can change merchant information. To move the merchant to another rep or change its processor, use the Admin menu on the merchant page."
             : "Choose the rep whose book this merchant belongs to."}{" "}
           {"The owner is also who is paid: each month's residual for this MID goes to the merchant's owner. The split rate and a shared account's split are set on the merchant page."}
         </CardDescription>
@@ -271,6 +279,13 @@ export function MerchantForm({
             </div>
           </fieldset>
 
+          {isEdit ? (
+            <p className="text-sm text-muted-foreground" data-testid="owner-processor-note">
+              The owner ({owners.find((o) => o.id === merchant.agent_id)?.label ?? "unknown"}) and the processor (
+              {merchant.processor ?? "not set"}) change through the merchant page&rsquo;s Admin menu, which shows what
+              the change does to pay and records your reason.
+            </p>
+          ) : (
           <div className="grid gap-2">
             <Label htmlFor="agent_id">Owner *</Label>
             <select
@@ -288,6 +303,7 @@ export function MerchantForm({
               ))}
             </select>
           </div>
+          )}
 
           <div className="grid gap-6 sm:grid-cols-2">
             <div className="grid gap-2">
@@ -334,16 +350,18 @@ export function MerchantForm({
               </select>
             </div>
 
-            <div className="grid gap-2">
-              <Label htmlFor="processor">Processor</Label>
-              <ProcessorSelect
-                id="processor"
-                processors={processors}
-                current={merchant?.processor}
-                value={form.processor}
-                onChange={(e) => set("processor", e.target.value)}
-              />
-            </div>
+            {!isEdit && (
+              <div className="grid gap-2">
+                <Label htmlFor="processor">Processor</Label>
+                <ProcessorSelect
+                  id="processor"
+                  processors={processors}
+                  current={null}
+                  value={form.processor}
+                  onChange={(e) => set("processor", e.target.value)}
+                />
+              </div>
+            )}
 
             <div className="grid gap-2">
               <Label htmlFor="date_added">Date added</Label>
