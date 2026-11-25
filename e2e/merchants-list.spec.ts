@@ -43,9 +43,16 @@ function bodyRows(page: Page) {
   return page.getByRole("table").getByRole("row").filter({ has: page.getByRole("cell") });
 }
 
-/** The MID column, in table order. */
+/**
+ * The MID column, in table order. Found by its header rather than by position:
+ * an admin's list has a leading checkbox column since phase 1b, so MID is not
+ * the second cell for every persona.
+ */
 async function mids(page: Page): Promise<string[]> {
-  return bodyRows(page).locator("td:nth-child(2)").allInnerTexts();
+  const headers = await page.getByRole("table").getByRole("columnheader").allInnerTexts();
+  const index = headers.findIndex((text) => text.trim() === "MID");
+  expect(index, "the MID header").toBeGreaterThanOrEqual(0);
+  return bodyRows(page).locator(`td:nth-child(${index + 1})`).allInnerTexts();
 }
 
 /**
