@@ -41,22 +41,10 @@ export async function loadMerchantPage(
   lastPage: number;
 }> {
   const query = (page: number) => {
-    let q = supabase
-      .from("merchant_list")
-      .select(MERCHANT_LIST_COLUMNS, { count: "exact" });
-
-    if (params.status !== "all") q = q.eq("status", params.status);
-    if (params.processor === PROCESSOR_NONE) q = q.is("processor", null);
-    else if (params.processor !== null) q = q.eq("processor", params.processor);
-    if (params.agent !== null) q = q.eq("agent_id", params.agent);
-    if (params.splitNone) {
-      q = q.is("split_agent_pct", null);
-    } else {
-      if (params.splitMin !== null) q = q.gte("split_agent_pct", params.splitMin);
-      if (params.splitMax !== null) q = q.lte("split_agent_pct", params.splitMax);
-    }
-    if (params.from !== null) q = q.gte("date_added", params.from);
-    if (params.to !== null) q = q.lte("date_added", params.to);
+    const q = applyMerchantFilters(
+      supabase.from("merchant_list").select(MERCHANT_LIST_COLUMNS, { count: "exact" }),
+      params,
+    );
 
     const offset = (page - 1) * params.size;
     return q
@@ -85,4 +73,53 @@ export async function loadMerchantPage(
   const total = count ?? 0;
   const { page, lastPage } = clampMerchantPage(params.page, total, params.size);
   return { rows: (data ?? []) as MerchantListRow[], total, page, lastPage };
+}
+
+/**
+ * The list's filters on a merchant_list query -- the ONE definition, used by
+ * the page above and by "Select all N matching" (loadMerchantIds), so a bulk
+ * action resolves exactly the rows the admin was looking at. Sort, size and
+ * page are not filters and are not applied here.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- PostgREST's builder generics are not worth naming here
+export function applyMerchantFilters<Q extends { eq: any; is: any; gte: any; lte: any }>(
+  query: Q,
+  params: MerchantListParams,
+): Q {
+  let q = query;
+  if (params.status !== "all") q = q.eq("status", params.status);
+  if (params.processor === PROCESSOR_NONE) q = q.is("processor", null);
+  else if (params.processor !== null) q = q.eq("processor", params.processor);
+  if (params.agent !== null) q = q.eq("agent_id", params.agent);
+  if (params.splitNone) {
+    q = q.is("split_agent_pct", null);
+  } else {
+    if (params.splitMin !== null) q = q.gte("split_agent_pct", params.splitMin);
+    if (params.splitMax !== null) q = q.lte("split_agent_pct", params.splitMax);
+  }
+  if (params.from !== null) q = q.gte("date_added", params.from);
+  if (params.to !== null) q = q.lte("date_added", params.to);
+  return q;
+}
+
+/**
+ * The ids of every merchant matching the list's filters, for "Select all N
+ * matching": at most `limit`, and the full count, in one request. RLS scopes
+ * it like the page (the caller's own session; the view is security_invoker).
+ * Resolved when the admin acts -- the preview then lists exactly these
+ * merchants, and the apply sends the previewed ids, never the filter again.
+ */
+export async function loadMerchantIds(
+  supabase: SupabaseClient,
+  params: MerchantListParams,
+  limit: number,
+): Promise<{ ids: number[]; total: number }> {
+  const { data, count, error } = await applyMerchantFilters(
+    supabase.from("merchant_list").select("id", { count: "exact" }),
+    params,
+  )
+    .order("id", { ascending: true })
+    .range(0, limit - 1);
+  if (error) throw new Error(`Could not load the matching merchants: ${error.message}`);
+  return { ids: (data ?? []).map((row: { id: number }) => row.id), total: count ?? 0 };
 }

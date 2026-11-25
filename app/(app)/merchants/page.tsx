@@ -32,6 +32,11 @@ import {
   type MerchantAgentOption,
 } from "@/components/merchant-filters";
 import { StatusBadge } from "@/components/status-badge";
+import {
+  MerchantBulkProvider,
+  MerchantSelectBox,
+  MerchantSelectPageBox,
+} from "@/components/merchant-bulk";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -56,13 +61,16 @@ async function MerchantsList({
   const [processors, agentsResult] = await Promise.all([
     loadProcessors(supabase),
     isAdmin
-      ? supabase.from("profiles").select("id, full_name").order("full_name")
-      : Promise.resolve({ data: [] as MerchantAgentOption[], error: null }),
+      ? supabase.from("profiles").select("id, full_name, is_active").order("full_name")
+      : Promise.resolve({ data: [] as (MerchantAgentOption & { is_active: boolean })[], error: null }),
   ]);
   if (agentsResult.error) {
     throw new Error(`Could not load the agent list: ${agentsResult.error.message}`);
   }
-  const agents = (agentsResult.data ?? []) as MerchantAgentOption[];
+  const agentRows = (agentsResult.data ?? []) as (MerchantAgentOption & { is_active: boolean })[];
+  const agents: MerchantAgentOption[] = agentRows.map(({ id, full_name }) => ({ id, full_name }));
+  // "Assign agent" offers active reps only; move_merchants() refuses any other.
+  const activeAgents = agentRows.filter((agent) => agent.is_active).map(({ id, full_name }) => ({ id, full_name }));
 
   const params = parseMerchantListParams(raw, {
     isAdmin,
@@ -101,6 +109,21 @@ async function MerchantsList({
   // before Added. Its name now comes with the row, from the view's join,
   // instead of a second profiles read.
   const columns: ListColumn<MerchantListRow>[] = [
+    // Admin only: the bulk actions' checkbox (design §1.5), a LEADING column
+    // as on /tasks. A rep's list has no checkboxes at all.
+    ...(isAdmin
+      ? [
+          {
+            header: "",
+            leading: true,
+            headerClassName: "w-10",
+            headerCell: <MerchantSelectPageBox />,
+            cell: (merchant: MerchantListRow) => (
+              <MerchantSelectBox id={merchant.id} dba={merchant.dba} />
+            ),
+          },
+        ]
+      : []),
     {
       header: "DBA",
       primary: true,
@@ -184,12 +207,32 @@ async function MerchantsList({
         noun={["merchant", "merchants"]}
       />
 
-      <ListTable
-        columns={columns}
-        rows={result.rows}
-        rowKey={(merchant) => merchant.id}
-        emptyMessage={emptyMessage}
-      />
+      {isAdmin ? (
+        // Keyed by the URL: a filter, sort, size or page change mounts a fresh
+        // provider, so the selection clears (the bar says so).
+        <MerchantBulkProvider
+          key={merchantListHref(shown)}
+          params={shown}
+          total={result.total}
+          pageIds={result.rows.map((merchant) => merchant.id)}
+          agents={activeAgents}
+          processors={processors}
+        >
+          <ListTable
+            columns={columns}
+            rows={result.rows}
+            rowKey={(merchant) => merchant.id}
+            emptyMessage={emptyMessage}
+          />
+        </MerchantBulkProvider>
+      ) : (
+        <ListTable
+          columns={columns}
+          rows={result.rows}
+          rowKey={(merchant) => merchant.id}
+          emptyMessage={emptyMessage}
+        />
+      )}
     </div>
   );
 }

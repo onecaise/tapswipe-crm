@@ -42,3 +42,21 @@ merchant) and `actor_id` are exact; the names are for the person reading the Act
 (design §1.5, step 3), which did not carry street, ZIP, company rate or the owner's agent code. They
 are appended by their own migration, `20261125120000_merchant_list_export_columns.sql`, which
 restates `security_invoker` and the grants. No new access: the same two tables, the same policies.
+
+**A5. The bulk dialog is a native `<dialog>`, not a new library.** There is no Dialog primitive in
+`components/ui`, and Radix Dialog would be a new dependency. `showModal()` gives what §4.5 asks for
+— focus kept inside, the page behind inert, Escape closes — and focus is returned to the opener by
+hand. Full width on a phone, a 36rem column from `sm`.
+
+**A6. "Select all N matching" up to 1,000, the three changes up to 200.** The design shows "Select
+all" disabled above 200 (the change limit) but also sets 1,000 as the export limit, and the build
+prompt says the export takes "the filtered list the admin is looking at, capped at 1,000".
+*Chosen:* select-all is offered up to 1,000 matching; above 200 the bar disables Assign agent,
+Change status and Update processor and says "Narrow the filters to 200 or fewer to change them
+together; up to 1,000 can be exported", and Export stays enabled. Above 1,000 select-all is
+disabled. The database refuses more than 200 ids for a change in any case.
+
+**A7. The preview's reason.** The functions require a reason of 10–500 characters on every call,
+the preview included, but the design's dialog asks for the reason after the preview. *Chosen:* the
+preview sends the reason typed so far or the placeholder `preview only` (a preview writes nothing,
+so nothing records it); the apply requires the real one and the button refuses a short one.

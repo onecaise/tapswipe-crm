@@ -119,6 +119,12 @@ export type ListColumn<T> = {
    */
   headerClassName?: string;
   /**
+   * Renders in the table's <th> INSTEAD of `header` -- for a control, like the
+   * merchants list's "select this page" checkbox. Table-only: a card has no
+   * header row, so a list using it offers the same control above its cards.
+   */
+  headerCell?: React.ReactNode;
+  /**
    * Makes the table header a sort control: a link to the same list in this
    * column's order. Server-side sorting, so a link rather than a button — the
    * order lives in the URL like every other list filter here, and it works
@@ -213,7 +219,9 @@ export function ListTable<T>({
                   className={column.headerClassName}
                   aria-sort={column.sort?.direction ?? undefined}
                 >
-                  {column.sort ? (
+                  {column.headerCell !== undefined ? (
+                    column.headerCell
+                  ) : column.sort ? (
                     <SortLink sort={column.sort}>{column.header}</SortLink>
                   ) : (
                     column.header
