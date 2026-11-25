@@ -70,12 +70,19 @@ export function SupportTicketForm({
   ticket,
   agentId,
   merchants,
+  defaultMerchantId,
 }: {
   /** Present when editing; absent when creating. */
   ticket?: SupportTicket;
   /** The caller's own profile id, used as agent_id on insert. */
   agentId: string;
   merchants: MerchantOption[];
+  /**
+   * A new ticket's preselected merchant (the merchant page's "New ticket for
+   * this merchant"). Only honoured when it is one of `merchants`, which RLS
+   * already scoped to the caller.
+   */
+  defaultMerchantId?: number;
 }) {
   const isEdit = ticket !== undefined;
   // Read from the prop, not from the `status` state below: this asks what the
@@ -99,9 +106,11 @@ export function SupportTicketForm({
     ticket?.status ?? "open",
   );
   const [merchantId, setMerchantId] = useState(
-    ticket?.merchant_id === null || ticket?.merchant_id === undefined
-      ? UNSET
-      : String(ticket.merchant_id),
+    ticket?.merchant_id !== null && ticket?.merchant_id !== undefined
+      ? String(ticket.merchant_id)
+      : !ticket && defaultMerchantId !== undefined && merchants.some((m) => m.id === defaultMerchantId)
+        ? String(defaultMerchantId)
+        : UNSET,
   );
 
   const [error, setError] = useState<string | null>(null);
