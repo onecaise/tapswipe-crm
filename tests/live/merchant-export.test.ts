@@ -11,7 +11,6 @@ import {
   provisionFixtures,
   skipWhenFunctionsDown,
   teardownFixtures,
-  userClient,
   warmFunctions,
   type Fixtures,
 } from "./helpers/stack";

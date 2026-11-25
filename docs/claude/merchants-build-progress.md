@@ -8,7 +8,7 @@ Nothing here has been pushed, deployed or applied to dev or prod. Owen does ever
 
 | Part | Branch | Cut from | Status |
 | --- | --- | --- | --- |
-| A — bulk actions + Excel export (phases 1b, 1c) | `merchants-1b` | `master` (`786e13b`) | in progress |
+| A — bulk actions + Excel export (phases 1b, 1c) | `merchants-1b` | `master` (`786e13b`) | **done** |
 | B — merchant page tabs + Admin menu (2a–2d) | `merchant-page` | tip of `merchants-1b` | not started |
 | C — dashboard lead board (3a, 3b) | `dashboard-board` | tip of `merchant-page` | not started |
 
@@ -21,17 +21,23 @@ Nothing here has been pushed, deployed or applied to dev or prod. Owen does ever
 | A | `20261125140000_move_merchants.sql` | `move_merchants()` |
 | A | `20261125150000_set_merchants_processor.sql` | `set_merchants_processor()` |
 
-## Part A
+## Part A — done
 
-Last commit: see `git log merchants-1b`.
+Commits on `merchants-1b` (oldest first): DB functions + view columns; `export-merchants`; selection,
+bulk bar and dialog; the 1a spec's MID helper by header (its own commit); the bulk e2e spec; this file.
 
-Done:
-- Schema doc and the four migrations; `tests/rls/merchant-bulk.test.ts` (30 tests, green; mutation:
-  removing `move_merchants`' admin guard turns the rep test red); grants test anon list; grants
-  inventory.
+Edge Function to deploy: `export-merchants` (new; `[functions.export-merchants]`, `verify_jwt = false`).
 
-Next:
-- `export-merchants` Edge Function (+ `_shared/sheet-cells.ts`, `_shared/merchant-sheet.ts`), unit
-  and live tests.
-- UI: selection, bulk bar, status confirm, export, move/processor preview dialog.
-- Live test for `move_merchants` through PostgREST; e2e `merchants-bulk.spec.ts` (desktop + phone).
+Final runs on the branch tip (25 Nov 2026): `npm test` 3232 passed (136 files); `npm run test:live`
+391 passed, 0 skipped (28 files); e2e `merchants-bulk.spec.ts` 9 + `merchants-list.spec.ts` 13 passed
+(+6 setup each run); `npm run build`, `npx tsc --noEmit`, `npm run lint` clean.
+
+Not run: the full e2e suite (targeted specs only, per e2e-run hygiene).
+
+## Part B — next
+
+Branch `merchant-page` from the tip of `merchants-1b`. Plan: tabs under a `(tabs)` route group in
+`app/(app)/merchants/[id]/` so `edit/` and `print/` stay outside the tab layout; `loadShareCard()`
+moved verbatim to `lib/merchant-detail-data.ts`; Admin menu using `MerchantBulkDialog` with one id;
+Residuals and Activity tabs; 2d column grants on `merchants` (+ form stops sending owner/processor
+on edit; owner moves to the Admin menu).
