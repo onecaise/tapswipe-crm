@@ -72,6 +72,8 @@ function's own test.
 | `set_merchants_status(int[], text)` | `20261125130000_set_merchants_status.sql` | definer | `is_admin()` first (PT403) | `tests/rls/merchant-bulk.test.ts` |
 | `move_merchants(int[], uuid, text, jsonb, boolean)` | `20261125140000_move_merchants.sql` | definer | `is_admin()` first (PT403) | `tests/rls/merchant-bulk.test.ts`, `tests/live/merchant-bulk.test.ts` |
 | `set_merchants_processor(int[], text, text, jsonb, boolean)` | `20261125150000_set_merchants_processor.sql` | definer | `is_admin()` first (PT403) | `tests/rls/merchant-bulk.test.ts` |
+| `lead_board_counts(uuid)` | `20261125170000_lead_board_counts.sql` | **invoker** | the caller's `leads` policy | `tests/rls/lead-board.test.ts` |
+| `move_lead_to_lost(int, text, text)` | `20261125180000_move_lead_to_lost.sql` | **invoker** | the caller's `leads` and `notes` policies | `tests/rls/move-lead-to-lost.test.ts`, `tests/live/lead-board.test.ts` |
 
 ## Does any table rely on an automatic grant?
 

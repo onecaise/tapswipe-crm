@@ -93,3 +93,15 @@ the definer functions write as). Each kept its assertion; the rep and admin refu
 (a `permission denied` from the grant, not a silent zero-row update). Files: `tests/rls/merchants`,
 `merchants-admin-only-writes`, `audit-trigger`, `commit-residual-import-v3`, `merchant-default-rate`,
 `merchant-location`, `processors`, `grants`; `tests/live/grant-surface`, `residual-import`.
+
+## Part C — dashboard lead board
+
+**C1. The hermetic shim now grants USAGE on schema `auth`** to the three Data API roles, as the
+platform does (checked on the local stack). `move_lead_to_lost()` is security invoker, as the design
+requires, and its plpgsql body resolves `auth.uid()` as the caller at run time; a policy's
+`auth.uid()` is resolved when the policy is created, which is why nothing needed it before. No table
+in `auth` is granted. `tests/live/lead-board.test.ts` proves the function on the real stack.
+
+**C2. A move FROM Lost through `move_lead_to_lost()` is refused (22023, "This lead is already
+lost.")**; the board never offers it, and moving out of Lost is the ordinary client UPDATE, which
+clears `lost_reason` and leaves the note.

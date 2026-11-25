@@ -61,6 +61,14 @@ const AUTH_SHIM = `
   as $$
     select (nullif(current_setting('request.jwt.claims', true), '')::json ->> 'sub')::uuid;
   $$;
+
+  -- The platform's schema privilege, mirrored (checked on the local stack,
+  -- 25 Nov 2026: has_schema_privilege('authenticated', 'auth', 'usage') is
+  -- true, and for anon). A policy never needed it here -- its auth.uid() is
+  -- resolved when the policy is created -- but a plpgsql INVOKER function
+  -- resolves auth.uid() when it runs, as the caller (move_lead_to_lost,
+  -- 20261125180000). No table in auth is granted to anyone.
+  grant usage on schema auth to anon, authenticated, service_role;
 `;
 
 export const GRANTS_MIGRATION = "20260805200000_grant_data_api_roles.sql";

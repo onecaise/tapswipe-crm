@@ -698,6 +698,10 @@ describe("grant surface after all migrations", () => {
       "public.set_merchants_status(int[], text)",
       "public.move_merchants(int[], uuid, text, jsonb, boolean)",
       "public.set_merchants_processor(int[], text, text, jsonb, boolean)",
+      // The dashboard's lead board (20261125170000, 20261125180000): both
+      // invoker, so RLS is their authorization -- still no anon EXECUTE.
+      "public.lead_board_counts(uuid)",
+      "public.move_lead_to_lost(int, text, text)",
     ]) {
       expect(
         await canExecute(db, "anon", signature),
