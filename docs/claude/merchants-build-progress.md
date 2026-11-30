@@ -10,7 +10,7 @@ Nothing here has been pushed, deployed or applied to dev or prod. Owen does ever
 | --- | --- | --- | --- |
 | A — bulk actions + Excel export (phases 1b, 1c) | `merchants-1b` | `master` (`786e13b`) | **done** |
 | B — merchant page tabs + Admin menu (2a–2d) | `merchant-page` | tip of `merchants-1b` (`400e446`) | **done** |
-| C — dashboard lead board (3a, 3b) | `dashboard-board` | tip of `merchant-page` | not started |
+| C — dashboard lead board (3a, 3b) | `dashboard-board` | tip of `merchant-page` (`f76c25f`) | **done** |
 
 ## Migrations, in push order
 
@@ -21,6 +21,8 @@ Nothing here has been pushed, deployed or applied to dev or prod. Owen does ever
 | A | `20261125140000_move_merchants.sql` | `move_merchants()` |
 | A | `20261125150000_set_merchants_processor.sql` | `set_merchants_processor()` |
 | B | `20261125160000_merchants_column_update_grants.sql` | `merchants`: UPDATE on the form's columns only; owner and processor through the functions |
+| C | `20261125170000_lead_board_counts.sql` | `lead_board_counts()` (invoker) |
+| C | `20261125180000_move_lead_to_lost.sql` | `move_lead_to_lost()` (invoker) |
 
 ## Part A — done
 
@@ -49,8 +51,24 @@ before the fix, then the fixed file 4/4 (the failure was leftover e2e audit rows
 e2e `merchant-tabs` 11, `merchant-override/shares/split/owner/location` 43 (with setup), plus
 `payouts-shares` and `business-documents` green; build, tsc, lint clean.
 
-## Part C — next
+## Part C — done
 
-Branch `dashboard-board` from the tip of `merchant-page`. Migrations: `lead_board_counts()` (invoker)
-then `move_lead_to_lost()` (invoker). Board with `@dnd-kit/core`, 20 cards per column, phone one
-stage at a time with Move to..., the filter bar removed and the five figures as a compact strip.
+Commits on `dashboard-board`: the two functions + RLS/live tests + the shim's auth-schema USAGE;
+the sidebar spec's nav locator (its own commit); the board (strip, `@dnd-kit/core` 6.3.1 pinned,
+filter bar and its spec retired); docs; this file.
+
+No Edge Function. Migrations: `20261125170000`, `20261125180000`.
+
+## Final runs (tip of `dashboard-board`, which carries A, B and C)
+
+- `npm test`: 3270 passed, 140 files. `npm run test:live`: 396 passed, 29 files, 0 skipped.
+- e2e (targeted, 16 specs): 166 passed including setup. The full e2e suite was not run.
+- `npm run build`, `npx tsc --noEmit`, `npm run lint`: clean.
+- `npm run test:deployed`: not run (it reads the hosted projects; this build touched no hosted project).
+- CLAUDE.md baselines updated from these runs (hermetic, live); the e2e full-run baseline is unchanged.
+
+## For a fresh session
+
+Nothing is pending. The main folder was left on `master` so a deploy script run there sends only
+master's migrations. Owen deploys, in order: `export-merchants` (function) and the seven migrations
+above, after override funding is on prod (design deploy rules).
