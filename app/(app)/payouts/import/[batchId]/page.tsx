@@ -279,27 +279,23 @@ async function BatchReview({
         </Callout>
       )}
       {batch.status === "replaced" && batch.replaced_by_batch_id !== null && (
-        <div className="rounded-xl border p-4 text-sm text-muted-foreground">
-          <p data-testid="replaced-by">
-            Replaced by{" "}
-            <Link
-              href={`/payouts/import/${batch.replaced_by_batch_id}`}
-              className="underline underline-offset-4"
-            >
-              import #{batch.replaced_by_batch_id}
-            </Link>
-            . Its lines were removed when that one was committed; the file is
-            kept.
-          </p>
-        </div>
+        <p data-testid="replaced-by" className="text-sm text-muted-foreground">
+          Replaced by{" "}
+          <Link
+            href={`/payouts/import/${batch.replaced_by_batch_id}`}
+            className="underline underline-offset-4"
+          >
+            import #{batch.replaced_by_batch_id}
+          </Link>
+          . Its lines were removed when that one was committed; the file is
+          kept.
+        </p>
       )}
       {batch.status === "deleted" && (
-        <div className="rounded-xl border p-4 text-sm text-muted-foreground">
-          <p>
-            This month&rsquo;s lines from this import were deleted. The file is
-            kept.
-          </p>
-        </div>
+        <p className="text-sm text-muted-foreground">
+          This month&rsquo;s lines from this import were deleted. The file is
+          kept.
+        </p>
       )}
 
       {batch.status === "review" && batch.processor === null && (
@@ -428,15 +424,13 @@ async function BatchReview({
                 </span>
               </h2>
               <p className="text-xs text-muted-foreground">
-                None of these stops the import. They say that a MID now pays a
-                different rep than last month, or that its shared-account split
-                does not cover this month, as the data stands now.
+                None of these stops the import.
               </p>
-              <ul className="flex flex-col gap-2">
+              <ul className="flex flex-col divide-y rounded-xl border bg-card">
                 {flagged.map((row) => (
                   <li
                     key={row.id}
-                    className="flex min-w-0 flex-col gap-0.5 rounded-xl border bg-card px-4 py-3"
+                    className="flex min-w-0 flex-col gap-0.5 px-4 py-3"
                   >
                     <p className="text-sm font-medium">
                       {previewFlagLabel(row.preview_flag as string)}

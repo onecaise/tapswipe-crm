@@ -201,14 +201,11 @@ export function ResidualUpload({
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border bg-card p-4">
-      <div>
-        <p className="text-sm font-medium">Upload a residual report</p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          The processor&apos;s monthly XLSX or CSV, with the six columns Processor,
-          Merchant Number, Merchant Name, Income Type, Volume and Residual. Each
-          line is paid to the owner of the merchant its Merchant Number names.
-        </p>
-      </div>
+      <p className="text-xs text-muted-foreground">
+        The processor&apos;s monthly XLSX or CSV, with the six columns Processor,
+        Merchant Number, Merchant Name, Income Type, Volume and Residual. Each
+        line is paid to the owner of the merchant its Merchant Number names.
+      </p>
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1">

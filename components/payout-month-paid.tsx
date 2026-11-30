@@ -94,10 +94,7 @@ export function PayoutMonthPaid({
           <StatusBadge intent="success">paid {formatDate(closedAt)}</StatusBadge>
         )}
         {staleOverrides > 0 && (
-          <StatusBadge intent="warning">
-            Override funding changed: replace this month to apply ({staleOverrides} override
-            {staleOverrides === 1 ? "" : "s"})
-          </StatusBadge>
+          <StatusBadge intent="warning">funding changed</StatusBadge>
         )}
         {mode === null && !(closedAt === null && staleOverrides > 0) && (
           <Button
@@ -111,6 +108,12 @@ export function PayoutMonthPaid({
           </Button>
         )}
       </div>
+      {staleOverrides > 0 && (
+        <p className="text-xs text-warning">
+          Override funding changed: replace this month to apply ({staleOverrides} override
+          {staleOverrides === 1 ? "" : "s"})
+        </p>
+      )}
 
       {mode !== null && (
         <form

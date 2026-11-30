@@ -348,7 +348,6 @@ export default function PayoutsPage() {
     <PageShell width="list">
       <PageHeader
         title="Payouts"
-        subtitle="Residual income by period, per merchant. Imported from the processor's monthly report."
         action={
           // Its own Suspense boundary because it reads the session too, and
           // cacheComponents: true means a dynamic read cannot sit outside one.

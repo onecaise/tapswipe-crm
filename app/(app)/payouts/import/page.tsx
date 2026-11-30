@@ -130,7 +130,7 @@ export default function ImportPage() {
 
       <PageHeader
         title="Import residuals"
-        subtitle="One file per processor and month. Nothing is added to the ledger until every row of a batch is accepted, so an import can wait here while its merchants are set up."
+        subtitle="One file per processor and month. Nothing reaches the ledger until every row is accepted."
       />
 
       <Suspense
