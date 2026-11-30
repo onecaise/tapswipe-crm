@@ -67,7 +67,9 @@ test("hides and shows the sidebar on a desktop, and the content takes the width"
 
   await showButton(page).click();
   await expect(sidebar(page)).toBeVisible();
-  await expect(page.getByRole("navigation")).toBeVisible();
+  // The sidebar's own nav: the dashboard has others (the lead board's stage
+  // chips on a phone).
+  await expect(sidebar(page).getByRole("navigation")).toBeVisible();
   await expect(hideButton(page)).toHaveAttribute("aria-expanded", "true");
 });
 
@@ -143,7 +145,9 @@ test("a phone keeps its drawer, even after hiding the sidebar at desktop width",
   await expect(sidebar(page)).toBeHidden();
   await hamburger.click();
   await expect(sidebar(page)).toBeVisible();
-  await expect(page.getByRole("navigation")).toBeVisible();
+  // The sidebar's own nav: the dashboard has others (the lead board's stage
+  // chips on a phone).
+  await expect(sidebar(page).getByRole("navigation")).toBeVisible();
   await expect(sidebar(page)).toHaveCSS("display", "flex");
 
   // Closed by the button inside the drawer. (The topbar's "Close navigation"
