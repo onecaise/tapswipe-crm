@@ -81,7 +81,7 @@ async function MissingLocationList() {
         {merchants.length === 1
           ? "1 merchant has"
           : `${merchants.length} merchants have`}{" "}
-        no city or state. Open one and edit it to add the location.
+        no city or state.
       </p>
       <ul className="flex flex-col gap-2" aria-label="Merchants missing a location">
         {merchants.map((m) => (

@@ -158,7 +158,6 @@ export default function GhostSheetsPage({
     <PageShell width="list">
       <PageHeader
         title="Ghost Sheets"
-        subtitle="Lightweight pre-lead capture. Convert one to promote it to a full lead."
         action={
           <Button asChild size="sm">
             <Link href="/ghost-sheets/new">

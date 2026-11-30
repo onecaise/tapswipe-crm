@@ -118,12 +118,16 @@ test.describe("an admin on the merchant form", () => {
 test.describe("an agent and their own merchant", () => {
   test.use({ storageState: storageStateFor("agent") });
 
-  test("sees no Edit button, and is told to contact an admin", async ({ page }) => {
+  test("gets Print but no Admin menu and no way to edit", async ({ page }) => {
     const { id } = await merchantByMid(CITY_FIXTURE.own.mid);
     await page.goto(`/merchants/${id}`);
-    await expect(page.getByText("To change this merchant, contact an admin.")).toBeVisible();
+    // Print is in the same header action row as the Admin menu, so once it is
+    // visible the header has rendered and the absence checks below are real.
     await expect(page.getByRole("link", { name: "Print" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Admin" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Edit" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Edit details" })).toHaveCount(0);
+    await expect(page.locator(`a[href="/merchants/${id}/edit"]`)).toHaveCount(0);
   });
 
   test("is sent away from the edit and new-merchant routes", async ({ page }) => {
@@ -145,14 +149,13 @@ test.describe("an agent and their own merchant", () => {
 test.describe("an admin on the merchant pages", () => {
   test.use({ storageState: storageStateFor("admin") });
 
-  test("still gets Edit and New merchant, and no contact-an-admin line", async ({ page }) => {
+  test("still gets the Admin menu with Edit details, and New merchant", async ({ page }) => {
     const { id } = await merchantByMid(CITY_FIXTURE.own.mid);
     await page.goto(`/merchants/${id}`);
     // Edit lives in the Admin menu since phase 2b.
     await page.getByRole("button", { name: "Admin" }).click();
     await expect(page.getByRole("menuitem", { name: "Edit details" })).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.getByText("To change this merchant, contact an admin.")).toHaveCount(0);
 
     await page.goto("/merchants");
     await expect(page.getByRole("link", { name: "New merchant" })).toBeVisible();

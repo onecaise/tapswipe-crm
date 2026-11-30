@@ -28,7 +28,7 @@ import { Button } from "@/components/ui/button";
  */
 async function MerchantHeader({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { merchant, profile, isAdmin } = await loadMerchantPage(id);
+  const { merchant, isAdmin } = await loadMerchantPage(id);
   const supabase = await createClient();
 
   // Admin only: the owner's name, and the lists the Admin menu's dialogs need.
@@ -76,9 +76,6 @@ async function MerchantHeader({ params }: { params: Promise<{ id: string }> }) {
           </span>
           {isAdmin && <span>Owner: {formatText(ownerName)}</span>}
         </div>
-        {!isAdmin && profile && (
-          <p className="mt-2 text-sm text-muted-foreground">To change this merchant, contact an admin.</p>
-        )}
       </PageHeader>
 
       <MerchantTabs tabs={merchantTabs(merchant.id, isAdmin)} />

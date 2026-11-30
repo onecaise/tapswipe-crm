@@ -113,57 +113,55 @@ async function ProposalList({
             : "No proposal matches that search."}
         </p>
       ) : (
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Customer</TableHead>
-                {isAdmin && <TableHead>Rep</TableHead>}
-                <TableHead>Version</TableHead>
-                <TableHead className="text-right">One-time</TableHead>
-                <TableHead className="text-right">Monthly</TableHead>
-                <TableHead>Last updated</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shown.map(({ group, totals }) => (
-                <TableRow key={group.quoteGroupId}>
-                  <TableCell className="max-w-64">
-                    <Link
-                      href={proposalHref(group.quoteGroupId)}
-                      className="block truncate font-medium text-primary hover:underline"
-                    >
-                      {group.current.customer_name}
-                    </Link>
-                    {group.current.title && (
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {group.current.title}
-                      </span>
-                    )}
-                  </TableCell>
-                  {isAdmin && (
-                    <TableCell>
-                      {repNames.get(group.current.agent_id) ?? "—"}
-                    </TableCell>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Customer</TableHead>
+              {isAdmin && <TableHead>Rep</TableHead>}
+              <TableHead>Version</TableHead>
+              <TableHead className="text-right">One-time</TableHead>
+              <TableHead className="text-right">Monthly</TableHead>
+              <TableHead>Last updated</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {shown.map(({ group, totals }) => (
+              <TableRow key={group.quoteGroupId}>
+                <TableCell className="max-w-64">
+                  <Link
+                    href={proposalHref(group.quoteGroupId)}
+                    className="block truncate font-medium text-primary hover:underline"
+                  >
+                    {group.current.customer_name}
+                  </Link>
+                  {group.current.title && (
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {group.current.title}
+                    </span>
                   )}
-                  <TableCell>v{group.current.version}</TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatMoney(totals.oneTime)}
+                </TableCell>
+                {isAdmin && (
+                  <TableCell>
+                    {repNames.get(group.current.agent_id) ?? "—"}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {totals.monthly > 0 ? formatMoney(totals.monthly) : "—"}
-                  </TableCell>
-                  {/* The current version's creation: a version is never
-                      edited, so the newest one IS the last update. Status
-                      changes are not versions and do not move this. */}
-                  <TableCell className="whitespace-nowrap">
-                    {formatDateTime(group.current.created_at)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+                )}
+                <TableCell>v{group.current.version}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatMoney(totals.oneTime)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {totals.monthly > 0 ? formatMoney(totals.monthly) : "—"}
+                </TableCell>
+                {/* The current version's creation: a version is never
+                    edited, so the newest one IS the last update. Status
+                    changes are not versions and do not move this. */}
+                <TableCell className="whitespace-nowrap">
+                  {formatDateTime(group.current.created_at)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
     </>
   );
@@ -178,7 +176,6 @@ export default function ProposalsPage({
     <PageShell width="list">
       <PageHeader
         title="Proposals"
-        subtitle="Hardware proposals, each with its full version history."
         action={
           <Button asChild>
             <Link href={newProposalHref()}>

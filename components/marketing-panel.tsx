@@ -54,7 +54,7 @@ export function MarketingPanel({
         materials={materials}
         leadId={leadId}
         agentId={agentId}
-        emptyMessage="No marketing materials have been published yet. An admin adds them from the library."
+        emptyMessage="No marketing materials yet."
       />
 
       <div className="flex flex-col gap-2">

@@ -215,7 +215,6 @@ export default function LeadsPage({
     <PageShell width="list">
       <PageHeader
         title="Leads"
-        subtitle="Filter by pipeline stage, follow-up date, or both. Agents see their own; admins see all."
         action={
           <Button asChild size="sm">
             <Link href="/leads/new">

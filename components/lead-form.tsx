@@ -29,7 +29,6 @@ import { Callout } from "@/components/callout";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -336,11 +335,6 @@ export function LeadForm({
     <Card>
       <CardHeader>
         <CardTitle>{isEdit ? "Edit lead" : "New lead"}</CardTitle>
-        <CardDescription>
-          {isEdit
-            ? "You can only edit leads in your own book."
-            : "This lead will be added to your own book."}
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <form
@@ -410,8 +404,7 @@ export function LeadForm({
                     onChange={(e) => update("lost_reason", e.target.value)}
                   />
                   <p className="text-xs text-muted-foreground">
-                    Price, timing, went with a competitor — whatever the next
-                    person reading this lead would want to know.
+                    For example: price, timing, went with a competitor.
                   </p>
                 </div>
               )}

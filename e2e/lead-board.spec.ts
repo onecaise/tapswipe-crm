@@ -61,6 +61,10 @@ test.describe("a rep on a computer", () => {
     // No rep filter for a rep, and the strip is there.
     await expect(page.getByLabel("Rep", { exact: true })).toHaveCount(0);
     await expect(page.getByTestId("dashboard-strip").locator('[data-slot="stat-card"]')).toHaveCount(5);
+    // The "only your own tasks" note is for an admin's rep filter; a rep has none.
+    // Wait for the tasks section to stream in before checking the note's absence.
+    await expect(page.getByRole("heading", { name: "Your tasks", exact: true })).toBeVisible();
+    await expect(page.getByTestId("tasks-own-work")).toHaveCount(0);
   });
 
   test("a mouse drag stores the stage", async ({ page }) => {
@@ -185,7 +189,7 @@ test.describe("an admin", () => {
     await expect(page.getByRole("link", { name: BOARD_FIXTURE.agent.new, exact: true })).toHaveCount(0);
     // One rep's figures are not the company's.
     expect(await strip()).not.toBe(company);
-    await expect(page.getByTestId("tasks-own-work")).toHaveText("Your own work. Not affected by the rep filter above.");
+    await expect(page.getByTestId("tasks-own-work")).toHaveText("Only your own tasks.");
   });
 
   test("moves a rep's lead to Lost; the note is the admin's", async ({ page }) => {

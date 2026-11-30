@@ -67,8 +67,7 @@ async function ManageLibrary() {
         <h2 className="font-semibold">Published materials</h2>
         {materials.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Nothing published yet. The form above puts the first one in front of
-            every rep.
+            Nothing published yet. Use the form above.
           </p>
         ) : (
           <ul className="flex flex-col divide-y rounded-md border">
@@ -83,10 +82,7 @@ async function ManageLibrary() {
       </section>
 
       <p className="text-xs text-muted-foreground">
-        Materials are archived, never deleted: every view, download, print and
-        email is recorded against the material, and removing one would take that
-        history with it. An archived material disappears from every rep&apos;s
-        library and stays readable in the record.
+        Archiving hides a material from reps and keeps its history.
       </p>
     </>
   );
@@ -104,7 +100,6 @@ export default function ManageMarketingPage() {
 
       <PageHeader
         title="Manage the library"
-        subtitle="Publish, rename, recategorise and archive. Everything here is visible to every active rep."
       />
 
       <Suspense

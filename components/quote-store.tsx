@@ -239,8 +239,7 @@ export function QuoteStore({
           // it has to say where the fix lives, because a rep cannot add a
           // product themselves.
           <p className="text-sm text-muted-foreground">
-            Nothing in the catalog can go on a proposal yet. An admin adds
-            devices, with a list price, under Products.
+            No devices in the catalog yet. An admin adds them under Products.
           </p>
         ) : matching.length === 0 ? (
           <p className="text-sm text-muted-foreground">
@@ -305,8 +304,7 @@ export function QuoteStore({
 
         {cart.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Nothing added yet. Add a device above, and anything that fits it
-            will appear underneath.
+            Add a device above.
           </p>
         ) : (
           <ul className="flex flex-col gap-2">

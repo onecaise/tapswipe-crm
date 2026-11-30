@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PlusIcon } from "lucide-react";
 
 import { formatDateTime, formatMoney } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import type { ProposalSummary } from "@/lib/quotes-data";
 import {
   QUOTE_STATUS_LABELS,
@@ -27,15 +28,23 @@ export function RecordProposals({
   ownerType,
   ownerId,
   proposals,
+  showHeading = true,
 }: {
   ownerType: QuoteOwnerType;
   ownerId: number;
   proposals: ProposalSummary[];
+  /** False on the merchant's Proposals tab, whose tab label already says it. */
+  showHeading?: boolean;
 }) {
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Proposals</h2>
+      <div
+        className={cn(
+          "flex items-center gap-2",
+          showHeading ? "justify-between" : "justify-end",
+        )}
+      >
+        {showHeading && <h2 className="text-lg font-semibold">Proposals</h2>}
         <Button asChild size="sm">
           <Link href={newProposalHref({ type: ownerType, id: ownerId })}>
             <PlusIcon size={16} />

@@ -100,8 +100,7 @@ export function CityAccountsSearch() {
             <h2 id={headingId}>Find accounts in a city</h2>
           </CardTitle>
           <CardDescription>
-            Check whether the company already has accounts in a city, across
-            every rep&apos;s book. Type the full city name.
+            Searches every rep&apos;s book. Type the full city name.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">

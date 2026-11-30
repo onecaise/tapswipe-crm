@@ -13,14 +13,16 @@ Read this file, then the decisions file, then `git log --oneline master..HEAD`. 
 
 | Step | State | Commit |
 | --- | --- | --- |
-| Audit written (`ui-text-audit.md`) | done | (this commit) |
-| Sales: dashboard, leads, ghost sheets, merchants, marketing, proposals | next | |
-| Operations: pre-apps, tickets, notes, tasks, documents | | |
-| Payouts (not the month page) | | |
-| Admin: users, bug reports, products, reports | | |
-| Auth pages (audit: nothing to change) | | |
-| Shared components and visual weight | | |
-| Targeted e2e at desktop and phone, `npm test`, build, tsc, lint | | |
+| Audit written (`ui-text-audit.md`) | done | `071493c` |
+| Shared components and visual weight | done | `9fb4643` |
+| Operations: pre-apps, tickets, notes, tasks, documents | done | `889fa52` |
+| Payouts (not the month page) | done | `edea250` |
+| Admin: users, bug reports, products, reports | done | `d75032c` |
+| Sales: dashboard, leads, ghost sheets, merchants, marketing, proposals | done | (this commit) |
+| Auth pages (audit: nothing to change) | nothing to commit | — |
+| Targeted e2e at desktop and phone, `npm test`, build, tsc, lint | next | |
+
+The areas were applied by parallel agents, one per area, and committed one by one. Each commit is one area's files and the specs that asserted its copy.
 
 ## Part B — status
 

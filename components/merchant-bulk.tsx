@@ -206,9 +206,6 @@ export function MerchantBulkProvider({
                 Export Excel
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">
-              The selection clears when you change the filters, sort or page.
-            </p>
           </div>
         </section>
       )}

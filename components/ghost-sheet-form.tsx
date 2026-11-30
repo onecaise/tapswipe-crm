@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -127,11 +126,6 @@ export function GhostSheetForm({
     <Card>
       <CardHeader>
         <CardTitle>{isEdit ? "Edit ghost sheet" : "New ghost sheet"}</CardTitle>
-        <CardDescription>
-          {isEdit
-            ? "You can only edit ghost sheets in your own book."
-            : "Quick capture — you can convert this to a full lead later."}
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <form
@@ -186,9 +180,6 @@ export function GhostSheetForm({
               value={form.notes}
               onChange={(e) => set("notes", e.target.value)}
             />
-            <p className="text-xs text-muted-foreground">
-              On conversion these notes are copied onto the new lead as a note.
-            </p>
           </div>
 
           {error && <p className="text-sm text-destructive">{error}</p>}

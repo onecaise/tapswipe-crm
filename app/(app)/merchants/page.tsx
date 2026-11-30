@@ -320,7 +320,6 @@ export default function MerchantsPage({
     <PageShell width="list">
       <PageHeader
         title="Merchants"
-        subtitle="Agents see their own book; admins see the whole company."
         action={
           // Its own Suspense boundary because it reads the session, and
           // cacheComponents: true means a dynamic read cannot sit outside one.

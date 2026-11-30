@@ -132,18 +132,15 @@ async function GhostSheetDetail({
 
       {converted ? (
         <div className="flex flex-col gap-2 items-start">
-          <h2 className="font-semibold text-lg">Converted lead</h2>
           <Button asChild variant="outline" size="sm">
             <Link href={`/leads/${sheet.lead_id}`}>View lead</Link>
           </Button>
         </div>
       ) : (
         <div className="flex flex-col gap-2 items-start">
-          <h2 className="font-semibold text-lg">Convert</h2>
           <p className="text-sm text-muted-foreground">
             Creates a lead in{" "}
-            {profile.role === "admin" ? "this sheet's agent's" : "your"} book and
-            copies these notes onto it.
+            {profile.role === "admin" ? "this sheet's agent's" : "your"} book.
           </p>
           <ConvertGhostSheetButton ghostSheetId={sheet.id} />
         </div>

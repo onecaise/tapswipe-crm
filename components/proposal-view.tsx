@@ -216,9 +216,8 @@ export function ProposalView({
           })}
         </ol>
         <p className="text-xs text-muted-foreground">
-          Proposals are never edited in place. Revising one saves a new version
-          and leaves the old one exactly as it was, with the prices it was sent
-          at.
+          Revising saves a new version; earlier versions keep the prices they
+          were sent at.
         </p>
       </section>
     </div>

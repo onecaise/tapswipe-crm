@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { PercentIcon } from "lucide-react";
 
 import { createClient } from "@/lib/supabase/client";
 import { friendlyDbError } from "@/lib/db-errors";
@@ -520,10 +519,6 @@ export function MerchantOverrideCard({
 
   return (
     <section className="flex min-w-0 flex-col gap-4" data-testid="merchant-override-card">
-      <h2 className="flex items-center gap-2 text-lg font-semibold">
-        <PercentIcon size={18} />
-        Override
-      </h2>
       <p className="text-sm text-muted-foreground">
         A percent of the full residual paid to a named person, the owner&apos;s manager by
         default. It can be at most this merchant&apos;s rate

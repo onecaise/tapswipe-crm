@@ -147,10 +147,13 @@ async function DashboardTasks() {
               an admin who has just narrowed the overview to one rep would
               otherwise read this list as that rep's. It is always the
               signed-in user's own: DashboardTasks never touches searchParams,
-              and loadMyTaskDigest takes profile.id and nothing else. */}
-          <p className="text-xs text-muted-foreground" data-testid="tasks-own-work">
-            Your own work. Not affected by the rep filter above.
-          </p>
+              and loadMyTaskDigest takes profile.id and nothing else. Admins
+              only: a rep has no rep filter, so there is nothing to confuse. */}
+          {profile.role === "admin" ? (
+            <p className="text-xs text-muted-foreground" data-testid="tasks-own-work">
+              Only your own tasks.
+            </p>
+          ) : null}
         </div>
         {/* Both the word and the URL come from TASK_INDEX_FILTER_OPTIONS, so
             this page and /tasks cannot come to call the same filter two

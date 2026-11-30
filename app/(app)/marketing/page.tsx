@@ -75,7 +75,6 @@ export default function MarketingPage() {
     <PageShell width="list">
       <PageHeader
         title="Marketing materials"
-        subtitle="Sell sheets, rate cards and one-pagers, published by the office. Open one from a lead to record it against that deal."
       />
 
       <Suspense

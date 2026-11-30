@@ -104,9 +104,6 @@ async function MerchantPrint({
           <h1 className="text-[22px] font-bold leading-tight tracking-tight">
             {merchant.dba}
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            The full record, laid out for printing.
-          </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Link

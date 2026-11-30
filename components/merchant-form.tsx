@@ -202,10 +202,9 @@ export function MerchantForm({
       <CardHeader>
         <CardTitle>{isEdit ? "Edit merchant" : "New merchant"}</CardTitle>
         <CardDescription>
-          {isEdit
-            ? "Only admins can change merchant information. To move the merchant to another rep or change its processor, use the Admin menu on the merchant page."
-            : "Choose the rep whose book this merchant belongs to."}{" "}
-          {"The owner is also who is paid: each month's residual for this MID goes to the merchant's owner. The split rate and a shared account's split are set on the merchant page."}
+          The owner is who is paid: each month&apos;s residual for this MID goes
+          to the merchant&apos;s owner. The split rate and any shared account are
+          set on the merchant page.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -214,8 +213,8 @@ export function MerchantForm({
           onInput={onInput}
           className="flex flex-col gap-6"
         >
-          <fieldset className="flex flex-col gap-4 rounded-lg border p-4">
-            <legend className="px-1 text-sm font-semibold">Location</legend>
+          <fieldset className="flex flex-col gap-4">
+            <legend className="text-sm font-semibold">Location</legend>
             {missingLocation && (
               <Callout tone="warning">
                 <p data-testid="merchant-missing-location">

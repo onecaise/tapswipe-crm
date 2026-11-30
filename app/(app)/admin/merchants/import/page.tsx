@@ -77,7 +77,7 @@ export default function MerchantImportPage() {
       </Button>
       <PageHeader
         title="Import merchants"
-        subtitle="Create many merchants from the ISO Hub export. Nothing is created until every problem in the file is fixed and you press Commit — and then all of them are created, or none."
+        subtitle="Create merchants in bulk from the ISO Hub export."
       />
       <Suspense fallback={<p className="text-sm text-muted-foreground">Loading imports…</p>}>
         <ImportBatches />
