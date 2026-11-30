@@ -1,5 +1,12 @@
 # Dashboard filters, follow-ups, and the lead timeline
 
+> **25 Nov 2026 (phase 3a of `docs/design/merchants-and-dashboard.md`):** the dashboard's filter bar
+> (`components/dashboard-filters.tsx`) and `e2e/dashboard-filters.spec.ts` are retired. The page is
+> now a compact strip of the five figures and the lead board (`components/lead-board.tsx`,
+> `lead_board_counts()`, `move_lead_to_lost()`); an admin's one filter is `?rep=`, which the strip
+> follows. `dashboard_counts()` is unchanged and keeps every parameter, so its RLS test and the
+> reasoning below still hold. The filter-bar text below is kept as history.
+
 Moved verbatim from `CLAUDE.md` on 19 Oct 2026 to keep that file under the size limit. **These are binding rules, not history** — CLAUDE.md's "Security and safety rules" summary points here. Words like "above", "below" or "this file" refer to the original single CLAUDE.md; the docs index at the end of CLAUDE.md says where each section now lives.
 
 ### The dashboard's filters narrow a view the caller already had in full
