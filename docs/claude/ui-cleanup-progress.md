@@ -20,13 +20,21 @@ Read this file, then the decisions file, then `git log --oneline master..HEAD`. 
 | Admin: users, bug reports, products, reports | done | `d75032c` |
 | Sales: dashboard, leads, ghost sheets, merchants, marketing, proposals | done | (this commit) |
 | Auth pages (audit: nothing to change) | nothing to commit | — |
-| Targeted e2e at desktop and phone, `npm test`, build, tsc, lint | next | |
+| Desktop and phone sweep spec (`e2e/ui-cleanup.spec.ts`) | done | `4e00bd9` |
+| Verification | done | — |
+
+Verification on `4e00bd9`:
+
+- `npx tsc --noEmit` and `npm run lint`: clean.
+- `npm test`: 140 files, 3270 passed.
+- Every e2e spec (474 tests, the new sweep included): 473 passed, 1 failed. The failure was `manage-users-layout.spec.ts:104` at 1024. The table was exactly as wide as its card (958 = 958), so nothing scrolled; that is the known data-width flake, which fails on master too. Run alone it passed, 10/10.
+- The sweep spec was proved by restoring the marketing subtitle, which fails it.
 
 The areas were applied by parallel agents, one per area, and committed one by one. Each commit is one area's files and the specs that asserted its copy.
 
 ## Part B — status
 
-Not started.
+Next: branch `payouts-month-redesign` from `ui-text-cleanup`, capture the baseline from master, then build.
 
 ## End of session
 
