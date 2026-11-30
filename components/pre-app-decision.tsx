@@ -111,26 +111,21 @@ export function PreAppDecision({
   };
 
   if (status === "declined") {
+    // No panel or heading: the header sentence ("reopen it below…") and the
+    // button already say what this does.
     return (
-      <Panel title="Reopen">
-        <p className="text-sm text-muted-foreground">
-          Reopening returns this pre-app to draft so it can be corrected and
-          submitted again. The reason above stays on file until it is
-          resubmitted.
-        </p>
-        <div className="flex flex-col gap-2 items-start">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => void reopen()}
-            disabled={busy}
-          >
-            <RotateCcwIcon size={16} />
-            {busy ? "Reopening…" : "Reopen as draft"}
-          </Button>
-          {error && <p className="text-sm text-destructive">{error}</p>}
-        </div>
-      </Panel>
+      <div className="flex flex-col gap-2 items-start">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => void reopen()}
+          disabled={busy}
+        >
+          <RotateCcwIcon size={16} />
+          {busy ? "Reopening…" : "Reopen as draft"}
+        </Button>
+        {error && <p className="text-sm text-destructive">{error}</p>}
+      </div>
     );
   }
 
@@ -141,10 +136,6 @@ export function PreAppDecision({
     <Panel title="Review decision">
       {confirming === null && (
         <>
-          <p className="text-sm text-muted-foreground">
-            This pre-app is waiting on you. Approving creates the merchant;
-            declining sends it back to the rep with a reason.
-          </p>
           <div className="flex flex-wrap gap-3">
             <Button size="sm" onClick={() => setConfirming("approve")}>
               <CheckCircle2Icon size={16} />
@@ -194,7 +185,7 @@ export function PreAppDecision({
             <span className="font-medium">
               Why is this being declined?{" "}
               <span className="font-normal text-muted-foreground">
-                The rep sees this, and it is required.
+                The rep sees this.
               </span>
             </span>
             <Textarea

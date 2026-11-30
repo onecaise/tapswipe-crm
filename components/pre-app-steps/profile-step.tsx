@@ -153,30 +153,17 @@ export function ProfileStep({
             <Input {...form.register("test_product_type")} disabled={!canEdit} />
           </Field>
         </div>
-        <p className="text-xs text-muted-foreground">
-          Not checked against any total — these describe the card-not-present
-          share rather than standing alongside it.
-        </p>
       </fieldset>
 
-      <fieldset className="flex flex-col gap-4">
-        <legend className="font-semibold text-sm">Notes</legend>
-        <Field label="Notes" error={errors.notes?.message}>
-          <Input {...form.register("notes")} disabled={!canEdit} />
-        </Field>
-      </fieldset>
+      <Field label="Notes" error={errors.notes?.message}>
+        <Input {...form.register("notes")} disabled={!canEdit} />
+      </Field>
     </form>
   );
 }
 
 function PairTotal({ total }: { total: number | null }) {
-  if (total === null) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        Leave both blank if this split isn&rsquo;t known yet.
-      </p>
-    );
-  }
+  if (total === null) return null;
   const ok = total === 100;
   return (
     <p className={`text-sm ${ok ? "text-muted-foreground" : "text-warning"}`}>

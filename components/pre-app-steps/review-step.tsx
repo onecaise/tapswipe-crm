@@ -108,13 +108,6 @@ export function ReviewStep({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h2 className="font-semibold text-lg">Review &amp; submit</h2>
-        <p className="text-sm text-muted-foreground">
-          Everything below is checked again on the server when you submit.
-        </p>
-      </div>
-
       {/* The actual application, above the verdict on it. Without this the step
           was a checklist under a subtitle promising "everything below", and the
           only way to read back what you were about to submit was to submit it
@@ -143,8 +136,6 @@ export function ReviewStep({
           , copied from the rep&rsquo;s profile when this is submitted.
         </span>
       </div>
-
-      <div className="border-t pt-6" />
 
       {ready ? (
         <Callout tone="success" className="flex items-center gap-2">
@@ -198,11 +189,6 @@ export function ReviewStep({
           <SendIcon size={16} />
           {submitting ? "Submitting…" : "Submit for review"}
         </Button>
-        {!ready && (
-          <p className="text-sm text-muted-foreground">
-            Clear the list above to enable this.
-          </p>
-        )}
         {isAdmin && (
           <p className="text-sm text-muted-foreground">
             Submitting on a rep&rsquo;s behalf leaves the pre-app with them —
@@ -228,7 +214,6 @@ function Submitted({
 }) {
   return (
     <div className="flex flex-col gap-3">
-      <h2 className="font-semibold text-lg">Review &amp; submit</h2>
       <p className="rounded-md border p-3 text-sm">
         This pre-app is <strong>{status}</strong>, so there is nothing to submit
         here.

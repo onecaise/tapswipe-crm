@@ -82,23 +82,25 @@ export function SupportTicketClose({
   // leaves someone hunting the edit form for a reopen that does not exist.
   if (status === "closed") {
     return (
-      <div className="flex flex-col gap-2 rounded-md border p-4">
-        <h2 className="flex items-center gap-2 font-semibold">
-          <LockIcon size={16} />
-          Closed
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          This ticket is closed for good — closing cannot be undone. The
-          conversation below stays readable. If it turns out more is needed, open
-          a new ticket and link back to this one.
-        </p>
-      </div>
+      // No "Closed" heading: the status badge in the page header says it.
+      <p className="flex items-center gap-2 rounded-md border p-4 text-sm text-muted-foreground">
+        <LockIcon size={16} className="shrink-0" />
+        Closed for good. If more is needed, open a new ticket.
+      </p>
     );
   }
 
+  // At rest the button names the action, so the box and its heading appear
+  // only once the confirm step is showing.
   return (
-    <div className="flex flex-col gap-4 rounded-md border p-4">
-      <h2 className="font-semibold">Close this ticket</h2>
+    <div
+      className={
+        confirming
+          ? "flex flex-col gap-4 rounded-md border p-4"
+          : "flex flex-col gap-4"
+      }
+    >
+      {confirming && <h2 className="font-semibold">Close this ticket</h2>}
 
       {!confirming ? (
         <>

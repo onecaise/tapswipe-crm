@@ -108,10 +108,7 @@ async function NotesList() {
 export default function NotesPage() {
   return (
     <PageShell width="list">
-      <PageHeader
-        title="Notes"
-        subtitle="Notes across every lead, merchant, pre-app and ghost sheet, newest first. Agents see their own; admins see all. Notes cannot be edited — a correction is a new note on the record."
-      />
+      <PageHeader title="Notes" />
 
       {/* cacheComponents: true means the fetch has to sit inside a Suspense
           boundary. */}

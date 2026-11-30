@@ -197,7 +197,7 @@ export function PreAppWizardShell({
       <div className="flex flex-col gap-6">
         <PageHeader
           title={dbaName}
-          subtitle={`Pre-app #${preAppId} · changes save as you go.`}
+          subtitle={`Pre-app #${preAppId}`}
         />
 
         {status !== "draft" && isAdmin && (

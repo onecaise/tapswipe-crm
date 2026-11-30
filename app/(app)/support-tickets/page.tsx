@@ -197,7 +197,6 @@ export default function SupportTicketsPage({
     <PageShell width="list">
       <PageHeader
         title="Support Tickets"
-        subtitle="Open tickets first. Agents see their own; admins see all."
         action={
           <Button asChild size="sm">
             <Link href="/support-tickets/new">

@@ -16,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -181,11 +180,6 @@ export function SupportTicketForm({
     <Card>
       <CardHeader>
         <CardTitle>{isEdit ? "Edit ticket" : "New support ticket"}</CardTitle>
-        <CardDescription>
-          {isEdit
-            ? "You can only edit tickets you opened."
-            : "This ticket will be filed under your own name."}
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <form
@@ -293,8 +287,7 @@ export function SupportTicketForm({
                 )}
                 {!isClosed && isEdit && (
                   <p className="text-xs text-muted-foreground">
-                    Closing is done from the ticket itself — it is permanent, so
-                    it asks first.
+                    Close a ticket from its own page.
                   </p>
                 )}
               </div>
@@ -319,11 +312,6 @@ export function SupportTicketForm({
                     </option>
                   ))}
                 </select>
-                {merchants.length === 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    No merchants in your book yet — leave this as it is.
-                  </p>
-                )}
               </div>
 
               <div className="grid gap-2">

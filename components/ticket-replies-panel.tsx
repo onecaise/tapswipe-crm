@@ -97,8 +97,7 @@ export function TicketRepliesPanel({
 
       {replies.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          No replies yet. Anyone who can see this ticket will see what you write
-          here.
+          No replies yet.
         </p>
       ) : (
         <ul className="flex flex-col gap-3">

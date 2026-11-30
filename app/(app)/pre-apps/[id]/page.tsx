@@ -143,7 +143,7 @@ async function PreAppDetail({ params }: { params: Promise<{ id: string }> }) {
               {preApp.status === "declined" &&
                 "Declined — reopen it below to make changes and submit again."}
               {preApp.status === "approved" &&
-                "Approved, and no longer editable. Its merchant record carries on from here."}
+                "Approved — no longer editable."}
             </p>
           )
         }
@@ -154,16 +154,13 @@ async function PreAppDetail({ params }: { params: Promise<{ id: string }> }) {
           {/* reopen_pre_app deliberately leaves decline_reason in place so it
               stays on screen while the rep fixes it, and submit_pre_app clears
               it. So this banner outlives the declined status by design, and must
-              not still read "Declined" over a row the badge calls a draft. */}
-          <p className="font-medium">
-            {preApp.status === "declined" ? "Declined" : "Previously declined"}
-          </p>
-          <p className="text-muted-foreground">{preApp.decline_reason}</p>
-          {preApp.status === "draft" && (
-            <p className="mt-2 text-muted-foreground">
-              This note clears when the pre-app is submitted again.
-            </p>
+              not still read "Declined" over a row the badge calls a draft.
+              While it is declined, the badge and the header sentence already
+              say so, so the callout carries only the reason. */}
+          {preApp.status !== "declined" && (
+            <p className="font-medium">Previously declined</p>
           )}
+          <p className="text-muted-foreground">{preApp.decline_reason}</p>
         </Callout>
       )}
 
@@ -174,11 +171,9 @@ async function PreAppDetail({ params }: { params: Promise<{ id: string }> }) {
           rendering a broken link. */}
       {preApp.status === "approved" && (
         <Callout tone="success" className="p-4">
-          <p className="font-medium">Approved</p>
           {approvedMerchant === null ? (
             <p className="text-muted-foreground">
               The merchant created from this application is not linked to it.
-              Approvals only started recording the link recently.
             </p>
           ) : (
             <p className="text-muted-foreground">

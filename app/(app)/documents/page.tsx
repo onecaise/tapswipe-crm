@@ -74,10 +74,7 @@ async function Library() {
 export default function DocumentsPage() {
   return (
     <PageShell width="list">
-      <PageHeader
-        title="Document Center"
-        subtitle="Company policies, agreements, forms and guides, published by the office. View, download or print any of them."
-      />
+      <PageHeader title="Document Center" />
 
       <Suspense
         fallback={

@@ -106,7 +106,7 @@ export function NotesPanel({
           rows={3}
           value={body}
           disabled={busy}
-          placeholder="What happened, in your own words. Notes cannot be edited afterwards."
+          placeholder="Notes cannot be edited afterwards."
           onChange={(e) => setBody(e.target.value)}
         />
         <Button

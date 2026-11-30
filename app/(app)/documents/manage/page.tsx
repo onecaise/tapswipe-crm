@@ -65,8 +65,7 @@ async function ManageDocuments() {
         <h2 className="font-semibold">Published documents</h2>
         {documents.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Nothing published yet. The form above puts the first one in front of
-            every rep.
+            Nothing published yet.
           </p>
         ) : (
           <ul className="flex flex-col divide-y rounded-md border">
@@ -90,10 +89,7 @@ export default function ManageDocumentsPage() {
         </Link>
       </Button>
 
-      <PageHeader
-        title="Manage documents"
-        subtitle="Add, rename, recategorise and delete. Everything here is visible to every active rep."
-      />
+      <PageHeader title="Manage documents" />
 
       <Suspense
         fallback={

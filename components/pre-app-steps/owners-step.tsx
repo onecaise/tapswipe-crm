@@ -182,17 +182,9 @@ export function OwnersStep({
 
   return (
     <div className="flex flex-col gap-6">
-      {fields.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          Every field marked * is required for every owner before this
-          application can be submitted.
-        </p>
-      )}
-
       {fields.length === 0 && (
-        <p className="rounded-md border border-dashed p-6 text-sm text-muted-foreground">
-          No owners yet. At least one owner holding 51% or more is required
-          before this application can be submitted.
+        <p className="text-sm text-muted-foreground">
+          No owners yet. Add one — at least one must hold 51% or more.
         </p>
       )}
 

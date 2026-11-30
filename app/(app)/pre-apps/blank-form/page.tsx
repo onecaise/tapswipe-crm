@@ -48,10 +48,6 @@ export default function BlankFormPage() {
           <h1 className="text-[22px] font-bold leading-tight tracking-tight">
             Blank application
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Print this for a merchant to fill in by hand, then enter it as a
-            pre-app afterwards.
-          </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Link

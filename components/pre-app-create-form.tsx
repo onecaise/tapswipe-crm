@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -110,10 +109,6 @@ export function PreAppCreateForm({
     <Card>
       <CardHeader>
         <CardTitle>New pre-app</CardTitle>
-        <CardDescription>
-          Just enough to create the application. Everything else is filled in
-          afterwards and saved as you go.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <form

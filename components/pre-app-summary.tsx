@@ -130,8 +130,7 @@ export function PreAppSummary({
         <h2 className="font-semibold text-lg">Owners ({owners.length})</h2>
         {owners.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No owners recorded yet. At least one owner holding 51% or more is
-            required before this can be submitted.
+            No owners yet. One must hold 51% or more to submit.
           </p>
         ) : (
           <div className="flex flex-col gap-6">

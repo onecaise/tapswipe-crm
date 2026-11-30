@@ -80,10 +80,7 @@ export default function TasksPage({
 }) {
   return (
     <PageShell width="list">
-      <PageHeader
-        title="Tasks"
-        subtitle="Tasks across every lead, merchant, pre-app and ghost sheet. Agents see their own; admins see all."
-      />
+      <PageHeader title="Tasks" />
 
       {/* cacheComponents: true means the searchParams await and the fetch both
           have to sit inside a Suspense boundary. */}

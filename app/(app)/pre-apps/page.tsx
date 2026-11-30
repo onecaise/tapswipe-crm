@@ -167,7 +167,6 @@ export default function PreAppsPage({
     <PageShell width="list">
       <PageHeader
         title="Pre-Apps"
-        subtitle="Merchant applications. Agents see their own; admins see the whole company and land on what needs review."
         action={
           <div className="flex items-center gap-2">
             {/* Secondary, because starting one in the app is the common case

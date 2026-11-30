@@ -174,7 +174,7 @@ export function SecretsStep({
 
   return (
     <div className="flex flex-col gap-8">
-      <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         These values are encrypted before they are stored and are held in
         separate tables that no browser can read or write directly. They are not
         saved as you type — fill in what you have and press{" "}
