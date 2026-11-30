@@ -6,6 +6,7 @@ import {
   plantAdjustments,
   storageStateFor,
 } from "./fixtures/seed";
+import { expandMonth } from "./helpers/payout-month";
 
 /**
  * Adjustment lines on the payout pages (phase 5 of
@@ -52,6 +53,7 @@ test.describe("as an admin", () => {
     test(`each rep's adjustment is its own block, totalled, at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`/payouts/${PERIOD}`);
+      await expandMonth(page);
 
       // By the whole heading -- name, then agent number -- because "E2E Agent"
       // is a prefix of "E2E Agent Two".
@@ -78,15 +80,19 @@ test.describe("as an admin", () => {
       await expect(merchantTable).not.toContainText(CORRECTS);
 
       // The rep's line: 1 merchant, $25.00 - $10.61 = $14.39, and the count.
-      await expect(signer.getByText(/1 merchant ·/)).toContainText("$14.39");
-      await expect(signer.getByText(/1 merchant ·/)).toContainText("1 adjustment");
+      const signerSummary = signer.getByTestId("payout-rep-summary");
+      await expect(signerSummary.getByText("1 merchant", { exact: true })).toBeVisible();
+      await expect(signerSummary.getByText("$14.39", { exact: true })).toBeVisible();
+      await expect(signerSummary.getByText("1 adjustment", { exact: true })).toBeVisible();
 
       // The partner has only the adjustment: no merchant table, no bulk split.
       const partnerBlock = partner.getByTestId("payout-adjustments");
       await expect(partnerBlock).toContainText("$10.61");
       await expect(partner.getByRole("table")).toHaveCount(1);
       await expect(partner.getByLabel(/Split percentage for all of/)).toHaveCount(0);
-      await expect(partner.getByText(/0 merchants ·/)).toContainText("$10.61");
+      const partnerSummary = partner.getByTestId("payout-rep-summary");
+      await expect(partnerSummary.getByText("0 merchants", { exact: true })).toBeVisible();
+      await expect(partnerSummary.getByText("$10.61", { exact: true })).toBeVisible();
 
       await expectNoSideScroll(page, width, "the period page");
     });

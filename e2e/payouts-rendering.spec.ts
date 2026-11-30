@@ -8,6 +8,7 @@ import {
   storageStateFor,
 } from "./fixtures/seed";
 import { service } from "./qa/qa-stack";
+import { expandMonth } from "./helpers/payout-month";
 
 /**
  * How the ledger LOOKS, which is the half no other suite can reach.
@@ -309,6 +310,7 @@ test.describe("the override block", () => {
 
   test("a deduction is negative and marked; a clawback month's reversal is positive and not", async ({ page }) => {
     await page.goto(`/payouts/${fx.period}`);
+    await expandMonth(page);
     await expect(amountCell(page, fx.plain.dba)).toHaveText(o.plain.debit);
     await expect(amountCell(page, fx.plain.dba).locator("span")).toHaveClass(/text-destructive/);
     await expect(amountCell(page, fx.clawback.dba)).toHaveText(o.clawback.debit);
@@ -318,6 +320,7 @@ test.describe("the override block", () => {
   test("at 360px the amounts stay on screen and the page does not scroll sideways", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 900 });
     await page.goto(`/payouts/${fx.period}`);
+    await expandMonth(page);
     const block = page.getByTestId("payout-overrides");
     await block.scrollIntoViewIfNeeded();
     await expect(block.getByRole("columnheader", { name: "Amount" })).toBeInViewport();

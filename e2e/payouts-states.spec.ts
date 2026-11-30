@@ -31,7 +31,7 @@ test("a period with exactly one row says 'merchant', not 'merchants'", async ({
   await expect(page.getByRole("cell", { name: "E2E-SOLO" })).toBeVisible();
   // The singular. A pluralisation bug is trivial and also the kind of thing
   // nobody notices until a rep with one merchant sees it.
-  await expect(page.getByText("1 merchant ·")).toBeVisible();
+  await expect(page.getByTestId("payout-rep-summary").getByText("1 merchant", { exact: true })).toBeVisible();
   await expect(page.getByText("1 merchants")).toHaveCount(0);
 });
 

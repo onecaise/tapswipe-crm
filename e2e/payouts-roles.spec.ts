@@ -7,6 +7,7 @@ import {
   storageStateFor,
   type PersonaKey,
 } from "./fixtures/seed";
+import { expandMonth } from "./helpers/payout-month";
 
 /**
  * A rep group's heading is the name and the agent number run together
@@ -246,6 +247,8 @@ test.describe("as an admin", () => {
 
   test("sees every rep's lines, grouped and totalled", async ({ page }) => {
     await page.goto(`/payouts/${PERIODS.many}`);
+    // Reps start collapsed for an admin; open them, as a person would.
+    await expandMonth(page);
 
     // 7 + 4 + 1 across three reps.
     await expect(page.getByText("12", { exact: true })).toBeVisible();

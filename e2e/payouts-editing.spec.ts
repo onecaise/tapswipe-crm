@@ -6,6 +6,7 @@ import {
   publicStackConfig,
   storageStateFor,
 } from "./fixtures/seed";
+import { expandMonth } from "./helpers/payout-month";
 
 /**
  * A committed payout line is never edited (phase 11 of
@@ -40,6 +41,7 @@ async function accessTokenFrom(page: import("@playwright/test").Page): Promise<s
 
 test("an admin is offered no way to edit a figure: no inputs, no bulk split", async ({ page }) => {
   await page.goto(`/payouts/${PERIODS.many}`);
+  await expandMonth(page);
   // The page is the ledger: it rendered, with its figures as text.
   await expect(page.getByRole("row", { name: /E2E-A1000/ })).toContainText("55%");
 
@@ -84,5 +86,6 @@ test("the admin's own session cannot edit a line through the API: refused (403, 
   }
 
   await page.reload();
+  await expandMonth(page);
   await expect(page.getByRole("row", { name: /E2E-A1000/ })).toContainText("55%");
 });

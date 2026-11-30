@@ -10,6 +10,7 @@ import {
   storageStateFor,
   type SeedResult,
 } from "./fixtures/seed";
+import { expandMonth, overrideGroup } from "./helpers/payout-month";
 
 /**
  * Shared accounts on the payout surfaces (phase 7 of
@@ -54,6 +55,7 @@ test.describe("as the admin", () => {
 
   test("marks both lines of the pair with both parties, both shares and the account residual", async ({ page }) => {
     await page.goto(PERIOD_URL);
+    await expandMonth(page);
     await expect(markers(page)).toHaveCount(2);
     const expected = `Shared · ${PERSONAS.agent.fullName} 40% / ${PERSONAS.agent2.fullName} 10% · account residual $1,234.56`;
     await expect(markers(page).nth(0)).toContainText(expected);
@@ -233,14 +235,19 @@ test.describe("overrides on a shared account", () => {
 
     test("reads their own two debits and who receives them; nothing of the partner's piece or the credit", async ({ page }) => {
       await page.goto(`/payouts/${fx.period}`);
-      const mine = lines(page).filter({ hasText: fx.shared.dba });
+      await expandMonth(page);
+      // A debit sits in "Overrides paid", tagged with the percent and who receives it.
+      const mine = overrideGroup(page, "Overrides paid").getByTestId("payout-override-line").filter({ hasText: fx.shared.dba });
       await expect(mine).toHaveCount(1);
-      await expect(mine).toContainText(`Override ${o.pct}% of residual · to ${PERSONAS.agent3.fullName}`);
+      await expect(mine).toBeVisible();
+      await expect(mine.getByText(`${o.pct}%`, { exact: true })).toBeVisible();
+      await expect(mine.getByText(`to ${PERSONAS.agent3.fullName}`, { exact: true })).toBeVisible();
       await expect(mine).toContainText(o.shared.signerDebit);
       await expect(lines(page).filter({ hasText: fx.plain.dba })).toContainText(o.plain.debit);
       await expect(block(page).getByText(o.shared.partnerDebit)).toHaveCount(0);
       await expect(block(page).getByText(o.shared.credit)).toHaveCount(0);
       await expect(block(page).getByText("Override received")).toHaveCount(0);
+      await expect(overrideGroup(page, "Overrides received")).toHaveCount(0);
     });
 
     test("the statement prints the same lines", async ({ page }) => {
@@ -258,10 +265,13 @@ test.describe("overrides on a shared account", () => {
 
     test("reads their own piece of the deduction and who receives it; nothing of the signer's", async ({ page }) => {
       await page.goto(`/payouts/${fx.period}`);
+      await expandMonth(page);
       // Scoped to this fixture: another spec's fixture may share the month.
-      const mine = lines(page).filter({ hasText: fx.shared.dba });
+      const mine = overrideGroup(page, "Overrides paid").getByTestId("payout-override-line").filter({ hasText: fx.shared.dba });
       await expect(mine).toHaveCount(1);
-      await expect(mine).toContainText(`Override ${o.pct}% of residual · to ${PERSONAS.agent3.fullName}`);
+      await expect(mine).toBeVisible();
+      await expect(mine.getByText(`${o.pct}%`, { exact: true })).toBeVisible();
+      await expect(mine.getByText(`to ${PERSONAS.agent3.fullName}`, { exact: true })).toBeVisible();
       await expect(mine).toContainText(o.shared.partnerDebit);
       await expect(page.getByText(o.shared.signerDebit)).toHaveCount(0);
       await expect(page.getByText(fx.plain.dba)).toHaveCount(0);
@@ -275,10 +285,13 @@ test.describe("overrides on a shared account", () => {
 
     test("reads the credits with the merchants' names as plain text, and nothing else of them", async ({ page }) => {
       await page.goto(`/payouts/${fx.period}`);
+      await expandMonth(page);
       const shared = lines(page).filter({ hasText: fx.shared.dba });
       await expect(shared).toHaveCount(1);
       await expect(lines(page).filter({ hasText: fx.plain.dba })).toHaveCount(1);
-      await expect(shared).toContainText("Override received");
+      // A credit sits in "Overrides received", with no tags for the recipient.
+      await expect(overrideGroup(page, "Overrides received").getByTestId("payout-override-line").filter({ hasText: fx.shared.dba })).toBeVisible();
+      await expect(overrideGroup(page, "Overrides paid")).toHaveCount(0);
       await expect(shared).toContainText(o.shared.credit);
       await expect(lines(page).filter({ hasText: fx.plain.dba })).toContainText(o.plain.credit);
       await expect(block(page).getByRole("link")).toHaveCount(0);
@@ -315,12 +328,14 @@ test.describe("overrides on a shared account", () => {
 
     test("sees every line, the credit with its percent", async ({ page }) => {
       await page.goto(`/payouts/${fx.period}`);
+      await expandMonth(page);
       for (const amount of [o.shared.signerDebit, o.shared.partnerDebit, o.shared.credit]) {
         await expect(block(page).getByText(amount).first(), amount).toBeVisible();
       }
-      await expect(
-        lines(page).filter({ hasText: fx.shared.dba }).filter({ hasText: "Override received" }),
-      ).toContainText(`Override received · ${o.pct}% of residual`);
+      // The credit, in "Overrides received", tagged with its percent and who funds it.
+      const credit = overrideGroup(page, "Overrides received").getByTestId("payout-override-line").filter({ hasText: fx.shared.dba });
+      await expect(credit.getByText(`${o.pct}%`, { exact: true })).toBeVisible();
+      await expect(credit.getByText("owner-funded", { exact: true })).toBeVisible();
     });
   });
 });

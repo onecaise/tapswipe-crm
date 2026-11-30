@@ -34,7 +34,15 @@ The areas were applied by parallel agents, one per area, and committed one by on
 
 ## Part B — status
 
-Next: branch `payouts-month-redesign` from `ui-text-cleanup`, capture the baseline from master, then build.
+Branch `payouts-month-redesign`, cut from `ui-text-cleanup` at `8290b54`.
+
+| Step | State |
+| --- | --- |
+| Heavy fixture (`createHeavyFixture` in `e2e/fixtures/seed.ts`) and master's baseline (`e2e/fixtures/payouts-month-baseline.json`, captured on `815e57b`) | done |
+| Redesign: `components/payout-month-ledger.tsx` (client shell), `payout-overrides.tsx` (two groups, tags), the page, `overrideLineTags()` | done |
+| Acceptance spec `e2e/payouts-month-page.spec.ts` (19 tests, proved by a one-cent mutation) and the existing payout specs updated | done |
+| Screenshots in `C:\Users\owen\tapswipe-ui-cleanup-screenshots\` | done |
+| End-of-session verification | next |
 
 ## End of session
 

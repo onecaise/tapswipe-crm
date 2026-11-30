@@ -19,6 +19,7 @@ import {
   isPartnerLine,
   parsePeriodParam,
   payoutTotals,
+  payoutMonthLabel,
   splitPayoutLines,
   type PayoutRow,
 } from "@/lib/payouts";
@@ -30,15 +31,22 @@ import {
 } from "@/lib/rep-shares";
 import { loadOverrideViews, overrideIdsOf } from "@/lib/overrides";
 import { PayoutAdjustments } from "@/components/payout-adjustments";
+import {
+  PayoutFilterRow,
+  PayoutMonthProvider,
+  PayoutMonthToolbar,
+  PayoutRepGroup,
+} from "@/components/payout-month-ledger";
+import { PayoutMonthPaid } from "@/components/payout-month-paid";
 import { PayoutOverrides } from "@/components/payout-overrides";
 import { PageHeader } from "@/components/page-header";
 import { PageShell } from "@/components/page-shell";
 import { PayoutExportButton } from "@/components/payout-export-button";
 import { PayoutPeriodDelete } from "@/components/payout-period-delete";
 import { StatCard } from "@/components/stat-card";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -189,8 +197,18 @@ async function PeriodLedger({
   // recipient of their own debits only (memo A4c).
   const overrideViews = await loadOverrideViews(supabase, isAdmin, overrideIdsOf(rows));
 
+  // The processor-months strip, for an admin only: the same three reads
+  // /payouts makes, scoped to this month. rep_payout_batches and
+  // payout_period_closures are admin-SELECT, so a rep's query would return
+  // nothing anyway; the strip is simply not asked for.
+  const statuses = isAdmin ? await loadProcessorStatuses(supabase, period) : null;
+
+  // One rep (a rep reading their own month) opens expanded; several start
+  // collapsed, so one rep's 80 lines no longer push the others down.
+  const openByDefault = groups.length === 1;
+
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       {repError !== null && (
         <p className="text-sm text-destructive">
           Rep names could not be loaded ({repError.message}). The figures below
@@ -203,28 +221,17 @@ async function PeriodLedger({
           rejects it at build time. */}
       <PageHeader
         title={formatPeriod(period)}
-        subtitle="Residual income per merchant, grouped by rep."
         action={
-          <div className="flex items-start gap-2">
-            {/* Not admin-only: the export is scoped by RLS, so a rep exporting
-                gets their own rows. A download only: it is not an import
-                format, and nothing edits a committed line. */}
-            <PayoutExportButton period={period} label="Export XLSX" />
-            {/* One delete per processor in the month: a file is one
-                processor's, and delete_payout_period deletes that
-                processor's import lines only (adjustments stay). */}
-            {isAdmin &&
-              processorsIn(rows).map(([processor, count]) => (
-                <PayoutPeriodDelete
-                  key={processor ?? ""}
-                  period={period}
-                  processor={processor}
-                  rowCount={count}
-                />
-              ))}
-          </div>
+          // Not admin-only: the export is scoped by RLS, so a rep exporting
+          // gets their own rows. A download only: it is not an import
+          // format, and nothing edits a committed line.
+          <PayoutExportButton period={period} label="Export XLSX" />
         }
       />
+
+      {isAdmin && (
+        <ProcessorMonths period={period} processors={processorsIn(rows)} statuses={statuses} />
+      )}
 
       <div className="grid gap-3 sm:grid-cols-4">
         <StatCard label="Merchants" value={overall.rows} />
@@ -236,178 +243,316 @@ async function PeriodLedger({
         <StatCard label="Payout" value={formatMoney(overall.repPayout)} />
       </div>
 
-      {groups.map((group) => {
-        const totals = payoutTotals(group.rows);
-        // Merchant lines in the table; override lines and adjustment lines
-        // each in their own block under it. A rep can hold only adjustments
-        // in a month nobody has imported yet, and a recipient only overrides.
-        const { imports, overrides, adjustments } = splitPayoutLines(group.rows);
+      <PayoutMonthProvider>
+        <PayoutMonthToolbar showBulk={groups.length > 1} />
 
-        return (
-          <section key={group.agentId} className="flex flex-col gap-3">
-            <div className="flex items-baseline justify-between gap-4">
-              <h2 className="text-base font-semibold tracking-tight">
-                {group.rep?.full_name ?? "Unknown rep"}
-                {/* The agent number, because it is what the processor's report
-                    says and what an admin reconciles against. Monospace so 0/O
-                    and 1/l are separable. */}
-                <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">
-                  {group.rep?.agent_number ?? EMPTY}
-                </span>
-              </h2>
-              <div className="flex flex-col items-end gap-1.5">
-                <p className="text-sm text-muted-foreground">
-                  {totals.rows} merchant{totals.rows === 1 ? "" : "s"} ·{" "}
-                  <span className="font-medium text-foreground">
-                    {formatMoney(totals.repPayout)}
-                  </span>
-                  {totals.unfilled > 0 && (
-                    <> · {totals.unfilled} with no figure</>
-                  )}
-                  {totals.overrides > 0 && (
-                    <>
-                      {" · "}
-                      {totals.overrides} override line
-                      {totals.overrides === 1 ? "" : "s"}
-                    </>
-                  )}
-                  {totals.adjustments > 0 && (
-                    <>
-                      {" · "}
-                      {totals.adjustments} adjustment
-                      {totals.adjustments === 1 ? "" : "s"}
-                    </>
-                  )}
-                  {" · "}
-                  <Link
-                    href={`/payouts/${periodParam(period)}/summary/${group.agentId}`}
-                    className="underline underline-offset-4"
+        <div className="flex flex-col gap-3">
+          {groups.map((group) => {
+            const totals = payoutTotals(group.rows);
+            // Merchant lines in the table; override lines and adjustment lines
+            // each in their own block under it. A rep can hold only adjustments
+            // in a month nobody has imported yet, and a recipient only overrides.
+            const { imports, overrides, adjustments } = splitPayoutLines(group.rows);
+            const name = group.rep?.full_name ?? "Unknown rep";
+            const agentNumber = group.rep?.agent_number ?? EMPTY;
+
+            return (
+              <PayoutRepGroup
+                key={group.agentId}
+                name={name}
+                agentNumber={agentNumber}
+                repText={`${name} ${agentNumber}`}
+                lineTexts={[...imports, ...overrides].map(lineText)}
+                defaultOpen={openByDefault}
+                summary={
+                  <RepSummary
+                    totals={totals}
+                    summaryHref={`/payouts/${periodParam(period)}/summary/${group.agentId}`}
+                  />
+                }
+              >
+                {imports.length > 0 && (
+                  <MerchantLines
+                    lines={imports}
+                    isAdmin={isAdmin}
+                    adminShares={adminShares}
+                    ownShares={ownShares}
+                  />
+                )}
+
+                <PayoutOverrides
+                  lines={overrides}
+                  views={overrideViews}
+                  repName={name === "Unknown rep" ? "this rep" : name}
+                  isAdmin={isAdmin}
+                />
+
+                <PayoutAdjustments
+                  lines={adjustments}
+                  repName={name === "Unknown rep" ? "this rep" : name}
+                />
+              </PayoutRepGroup>
+            );
+          })}
+        </div>
+      </PayoutMonthProvider>
+    </div>
+  );
+}
+
+/** What the filter matches a line by: its MID and merchant name. */
+function lineText(row: PayoutRow): string {
+  return `${row.mid ?? ""} ${row.merchant_name ?? ""}`;
+}
+
+/**
+ * A rep's row: the counts the old section header carried, the payout total,
+ * and the statement link. Every figure is payoutTotals(group.rows), exactly
+ * as before; only the layout changed.
+ */
+function RepSummary({
+  totals,
+  summaryHref,
+}: {
+  totals: ReturnType<typeof payoutTotals>;
+  summaryHref: string;
+}) {
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  return (
+    <div
+      data-testid="payout-rep-summary"
+      className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground lg:justify-end"
+    >
+      <span>{plural(totals.rows, "merchant")}</span>
+      {totals.overrides > 0 && <span>{plural(totals.overrides, "override line")}</span>}
+      {totals.adjustments > 0 && <span>{plural(totals.adjustments, "adjustment")}</span>}
+      {totals.unfilled > 0 && (
+        <StatusBadge intent="warning">{totals.unfilled} with no figure</StatusBadge>
+      )}
+      {/* Above the row's disclosure button (its ::after covers the row). */}
+      <Link href={summaryHref} className="relative z-10 underline underline-offset-4">
+        Payout summary
+      </Link>
+      <span className="ml-auto text-base font-semibold text-foreground tabular-nums lg:ml-0">
+        <Money value={totals.repPayout} />
+      </span>
+    </div>
+  );
+}
+
+/** A rep's merchant lines: the same eight columns and share markers as before. */
+function MerchantLines({
+  lines,
+  isAdmin,
+  adminShares,
+  ownShares,
+}: {
+  lines: readonly PayoutRow[];
+  isAdmin: boolean;
+  adminShares: Map<number, AdminShareView>;
+  ownShares: Map<number, OwnShareView>;
+}) {
+  return (
+    // No card of its own: the rep's card is the border. It still scrolls
+    // sideways inside itself on a narrow screen, never the page.
+    <div className="relative -mx-4 w-auto overflow-x-auto">
+      <table className="w-full caption-bottom text-sm">
+        <TableHeader>
+          <TableRow>
+            <TableHead>MID</TableHead>
+            <TableHead>Merchant</TableHead>
+            <TableHead>Volume</TableHead>
+            <TableHead>Avg ticket</TableHead>
+            <TableHead>Total cost</TableHead>
+            <TableHead>Residual income</TableHead>
+            <TableHead>Split</TableHead>
+            <TableHead>Payout</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {lines.map((row) => (
+            <Fragment key={row.id}>
+              <PayoutFilterRow text={lineText(row)}>
+                <TableCell className="font-mono text-xs">{row.mid}</TableCell>
+                <TableCell>
+                  {/* CAPPED AND TRUNCATED, and this is load-bearing rather
+                      than cosmetic. TableCell sets whitespace-nowrap, a
+                      column is as wide as its widest cell, and merchant_name
+                      is free text straight out of a processor's spreadsheet
+                      — so one long trading name stretched this column past
+                      the viewport and pushed all six money columns out of
+                      the horizontally-scrolling container. `title` keeps the
+                      full name reachable; the MID beside it is the row's real
+                      identity anyway.
+
+                      Links through only when the MID matched a merchant
+                      record; an unmatched MID renders as plain text rather
+                      than a dead link. A partner cannot open the merchant
+                      (design §8: no RLS widening), so on a rep's page the
+                      partner's line names it as plain text too. */}
+                  <span
+                    className="block max-w-[22ch] truncate"
+                    title={row.merchant_name ?? undefined}
                   >
-                    Payout summary
-                  </Link>
-                </p>
-              </div>
-            </div>
-
-            {imports.length > 0 && (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>MID</TableHead>
-                  <TableHead>Merchant</TableHead>
-                  <TableHead>Volume</TableHead>
-                  <TableHead>Avg ticket</TableHead>
-                  <TableHead>Total cost</TableHead>
-                  <TableHead>Residual income</TableHead>
-                  <TableHead>Split</TableHead>
-                  <TableHead>Payout</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {imports.map((row) => (
-                  <Fragment key={row.id}>
-                  <TableRow>
-                    <TableCell className="font-mono text-xs">
-                      {row.mid}
-                    </TableCell>
-                    <TableCell>
-                      {/* Links through only when the MID matched a merchant
-                          record. An unmatched MID is ordinary — a residual
-                          report legitimately names merchants nobody entered —
-                          so it renders as plain text rather than a dead link.
-
-                          CAPPED AND TRUNCATED, and this is load-bearing rather
-                          than cosmetic. TableCell sets whitespace-nowrap, a
-                          column is as wide as its widest cell, and
-                          merchant_name is free text straight out of a
-                          processor's spreadsheet — so one long trading name
-                          stretched this column past the viewport and pushed all
-                          six money columns out of the horizontally-scrolling
-                          container. The figures are the entire point of the
-                          page and they were invisible on load, with no
-                          scrollbar to say so. `title` keeps the full name
-                          reachable; the MID beside it is the row's real
-                          identity anyway. */}
-                      <span
-                        className="block max-w-[22ch] truncate"
-                        title={row.merchant_name ?? undefined}
+                    {row.merchant_id === null || (!isAdmin && isPartnerLine(row)) ? (
+                      formatText(row.merchant_name)
+                    ) : (
+                      <Link
+                        href={`/merchants/${row.merchant_id}`}
+                        className="underline underline-offset-4"
                       >
-                        {/* A partner cannot open the merchant (design §8: no
-                            RLS widening), so on a rep's page the partner's
-                            line names it as plain text, not a dead link. */}
-                        {row.merchant_id === null ||
-                        (!isAdmin && isPartnerLine(row)) ? (
-                          formatText(row.merchant_name)
-                        ) : (
-                          <Link
-                            href={`/merchants/${row.merchant_id}`}
-                            className="underline underline-offset-4"
-                          >
-                            {formatText(row.merchant_name)}
-                          </Link>
-                        )}
-                      </span>
-                    </TableCell>
-                    <TableCell>{formatMoney(row.volume)}</TableCell>
-                    <TableCell>{formatMoney(row.average_ticket)}</TableCell>
-                    <TableCell>
-                      <Money value={row.total_cost} />
-                    </TableCell>
-                    <TableCell>
-                      <Money value={row.residual_income} />
-                    </TableCell>
-                    <TableCell>{formatPct(row.rep_split_pct)}</TableCell>
-                    <TableCell className="font-medium">
-                      <Money value={row.rep_payout} />
-                    </TableCell>
-                  </TableRow>
-                  {row.rep_share_id !== null && (
-                    // A full-width row under the shared line rather than more
-                    // text in its cells: the cells are nowrap and the money
-                    // columns must stay on screen (the long-name bug), while
-                    // this row wraps freely.
-                    <TableRow
-                      className="hover:bg-transparent"
-                      data-testid="payout-share-marker"
+                        {formatText(row.merchant_name)}
+                      </Link>
+                    )}
+                  </span>
+                </TableCell>
+                <TableCell>{formatMoney(row.volume)}</TableCell>
+                <TableCell>{formatMoney(row.average_ticket)}</TableCell>
+                <TableCell>
+                  <Money value={row.total_cost} />
+                </TableCell>
+                <TableCell>
+                  <Money value={row.residual_income} />
+                </TableCell>
+                <TableCell>{formatPct(row.rep_split_pct)}</TableCell>
+                <TableCell className="font-medium">
+                  <Money value={row.rep_payout} />
+                </TableCell>
+              </PayoutFilterRow>
+              {row.rep_share_id !== null && (
+                // A full-width row under the shared line rather than more
+                // text in its cells: the cells are nowrap and the money
+                // columns must stay on screen (the long-name bug), while
+                // this row wraps freely.
+                <PayoutFilterRow
+                  text={lineText(row)}
+                  className="hover:bg-transparent"
+                  testId="payout-share-marker"
+                >
+                  <TableCell
+                    colSpan={8}
+                    className="whitespace-normal pt-0 text-xs text-muted-foreground"
+                  >
+                    {isAdmin ? (
+                      <AdminShareMarker row={row} share={adminShares.get(row.rep_share_id)} />
+                    ) : (
+                      <RepShareMarker row={row} view={ownShares.get(row.rep_share_id)} />
+                    )}
+                  </TableCell>
+                </PayoutFilterRow>
+              )}
+            </Fragment>
+          ))}
+        </TableBody>
+      </table>
+    </div>
+  );
+}
+
+type ProcessorStatus = { batchId: number; closedAt: string | null; staleOverrides: number };
+
+/**
+ * The month's committed batches, closures and pending funding changes, per
+ * processor: the same three reads /payouts makes, filtered to one month.
+ */
+async function loadProcessorStatuses(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  period: string,
+): Promise<{ byProcessor: Map<string, ProcessorStatus>; error: string | null }> {
+  const [batches, closures, pending] = await Promise.all([
+    supabase
+      .from("rep_payout_batches")
+      .select("id, processor")
+      .eq("status", "committed")
+      .eq("period", period),
+    supabase.from("payout_period_closures").select("processor, closed_at").eq("period", period),
+    supabase.rpc("override_funding_pending"),
+  ]);
+  const error = batches.error ?? closures.error ?? pending.error;
+  const byProcessor = new Map<string, ProcessorStatus>();
+  if (error) return { byProcessor, error: error.message };
+
+  const closed = new Map(
+    ((closures.data ?? []) as { processor: string; closed_at: string }[]).map((c) => [c.processor, c.closed_at]),
+  );
+  const stale = new Map(
+    ((pending.data ?? []) as { processor: string; period: string; override_count: number }[])
+      .filter((p) => p.period === period)
+      .map((p) => [p.processor, Number(p.override_count)]),
+  );
+  for (const batch of (batches.data ?? []) as { id: number; processor: string }[]) {
+    byProcessor.set(batch.processor, {
+      batchId: batch.id,
+      closedAt: closed.get(batch.processor) ?? null,
+      staleOverrides: stale.get(batch.processor) ?? 0,
+    });
+  }
+  return { byProcessor, error: null };
+}
+
+/**
+ * The one place for the month's actions, admin only: each processor in the
+ * month with its status and its actions — Mark paid or Reopen
+ * (PayoutMonthPaid, as on /payouts) and Delete (PayoutPeriodDelete). A
+ * processor with lines but no committed batch (seeded before batches were
+ * recorded) has only Delete.
+ */
+function ProcessorMonths({
+  period,
+  processors,
+  statuses,
+}: {
+  period: string;
+  processors: [string | null, number][];
+  statuses: { byProcessor: Map<string, ProcessorStatus>; error: string | null } | null;
+}) {
+  if (processors.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      {statuses?.error && (
+        <p className="text-sm text-destructive">
+          Could not load the month&rsquo;s paid state: {statuses.error}
+        </p>
+      )}
+      <ul className="flex flex-col divide-y rounded-xl border bg-card" aria-label="Processor months">
+        {processors.map(([processor, count]) => {
+          const status = processor === null ? undefined : statuses?.byProcessor.get(processor);
+          return (
+            <li
+              key={processor ?? ""}
+              data-testid="month-processor"
+              className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start sm:justify-between"
+            >
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <span className="text-sm font-medium">
+                  {processor ?? "No processor recorded"}
+                  {status && (
+                    <Link
+                      href={`/payouts/import/${status.batchId}`}
+                      className="ml-2 font-normal text-muted-foreground underline underline-offset-4"
                     >
-                      <TableCell
-                        colSpan={8}
-                        className="whitespace-normal pt-0 text-xs text-muted-foreground"
-                      >
-                        {isAdmin ? (
-                          <AdminShareMarker
-                            row={row}
-                            share={adminShares.get(row.rep_share_id)}
-                          />
-                        ) : (
-                          <RepShareMarker
-                            row={row}
-                            view={ownShares.get(row.rep_share_id)}
-                          />
-                        )}
-                      </TableCell>
-                    </TableRow>
+                      import #{status.batchId}
+                    </Link>
                   )}
-                  </Fragment>
-                ))}
-              </TableBody>
-            </Table>
-            )}
-
-            <PayoutOverrides
-              lines={overrides}
-              views={overrideViews}
-              repName={group.rep?.full_name ?? "this rep"}
-              isAdmin={isAdmin}
-            />
-
-            <PayoutAdjustments
-              lines={adjustments}
-              repName={group.rep?.full_name ?? "this rep"}
-            />
-          </section>
-        );
-      })}
+                </span>
+                {status && processor !== null && (
+                  <PayoutMonthPaid
+                    period={period}
+                    processor={processor}
+                    label={payoutMonthLabel(processor, period)}
+                    closedAt={status.closedAt}
+                    staleOverrides={status.staleOverrides}
+                  />
+                )}
+              </div>
+              {/* One delete per processor in the month: a file is one
+                  processor's, and delete_payout_period deletes that
+                  processor's import lines only (adjustments stay). */}
+              <PayoutPeriodDelete period={period} processor={processor} rowCount={count} />
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
@@ -494,7 +639,7 @@ export default function PeriodPage({
   // rejects at build time — the same shape the merchants detail page uses, and
   // the reason PageHeader is rendered by the child rather than here.
   return (
-    <PageShell width="detail">
+    <PageShell width="list">
       <Button asChild variant="ghost" size="sm" className="self-start">
         <Link href="/payouts">
           <ArrowLeftIcon size={16} />
