@@ -138,9 +138,8 @@ export function NewUserForm() {
         <Callout tone="success">
           <p className="font-medium">Account created for {created.email}</p>
           <p className="mt-1 text-muted-foreground">
-            They sign in with the password you set. Give it to them directly — a
-            call or a message, not email if you can avoid it. They will be
-            required to choose their own the first time they sign in.
+            Give them the password directly — not by email. They choose their
+            own at first sign-in.
           </p>
         </Callout>
 
@@ -273,8 +272,7 @@ export function NewUserForm() {
           placeholder="avery@tapswipe.com"
         />
         <p className="text-xs text-muted-foreground">
-          Their sign-in identity. One account per person — the whole access model
-          depends on it naming exactly one human.
+          One account per person — never a shared address.
         </p>
       </div>
 
@@ -329,9 +327,7 @@ export function NewUserForm() {
           placeholder="4471"
         />
         <p className="text-xs text-muted-foreground">
-          How the processor names this rep in a residual report. Leave it blank if
-          you don&apos;t know it yet — you can set it later from the users list,
-          and an import will prompt for it when it needs one.
+          How the processor names this rep on residual reports. Can be set later.
         </p>
       </div>
 
@@ -358,10 +354,8 @@ export function NewUserForm() {
           aria-describedby="identity-hint"
         />
         <p id="identity-hint" className="text-xs text-muted-foreground">
-          The rep&apos;s real legal name and their LLC&apos;s legal name, as they
-          go on the processor&apos;s paperwork. A rep cannot submit a pre-app
-          until both are set. No LLC? Enter their own legal name in both. You can
-          also set these later from the users list.
+          As on the processor&apos;s paperwork. Both are needed before the rep
+          can submit a pre-app. No LLC? Enter their legal name in both.
         </p>
       </div>
 

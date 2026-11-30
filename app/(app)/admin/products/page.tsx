@@ -78,7 +78,6 @@ export default function ManageProductsPage() {
     <PageShell width="list">
       <PageHeader
         title="Product catalog"
-        subtitle="One box per brand. Open one to add, edit or archive its products."
       />
       <Suspense
         fallback={<p className="text-sm text-muted-foreground">Loading…</p>}

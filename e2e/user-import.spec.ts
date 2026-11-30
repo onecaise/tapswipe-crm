@@ -100,7 +100,7 @@ test("uploads a CSV, reviews it, creates the accounts, and says they cannot sign
   const body = (await page.locator("body").innerText()).toLowerCase();
   expect(body).not.toContain("temporary password");
   expect(body).not.toContain("copy password");
-  // NOT a check for the word "credentials": the page says "a list of
+  // NOT a check for the word "credentials": the page once said "a list of
   // credentials is not something to hand out in bulk", which is the feature
   // explaining itself. Asserting on the word failed here, correctly, and the
   // lesson is that the requirement is about an AFFORDANCE rather than

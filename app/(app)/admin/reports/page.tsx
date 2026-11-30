@@ -67,7 +67,7 @@ async function Reports({ searchParams }: { searchParams: Promise<SearchParams> }
   if (months.length === 0) {
     return (
       <p className="text-sm text-muted-foreground" data-testid="reports-empty">
-        No residual month has been committed yet. The reports read committed months only.
+        No residual month has been committed yet — commit one from Payouts.
       </p>
     );
   }
@@ -157,7 +157,7 @@ async function Reports({ searchParams }: { searchParams: Promise<SearchParams> }
             {inRange.map((b) => {
               const closedAt = paid.get(`${b.processor}|${b.period}`);
               return (
-                <li key={b.id} className="flex items-center gap-1.5 rounded-full border px-2.5 py-1">
+                <li key={b.id} className="flex items-center gap-1.5">
                   {b.processor} {formatPeriod(b.period)}
                   {closedAt ? (
                     <StatusBadge intent="success">paid {formatDate(closedAt)}</StatusBadge>

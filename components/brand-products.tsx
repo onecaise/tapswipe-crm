@@ -77,7 +77,7 @@ export function BrandProducts({
 
       {products.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          No products in this brand yet.
+          No products yet — use Add product.
         </p>
       ) : (
         <ul className="flex flex-col divide-y rounded-md border bg-card">
@@ -169,10 +169,8 @@ function BrandProductRow({
             {product.billing === "monthly" && price !== null ? "/mo" : ""}
           </span>
           <Badge variant="outline">{kindLabel}</Badge>
-          {isArchived ? (
+          {isArchived && (
             <StatusBadge intent="neutral">Archived</StatusBadge>
-          ) : (
-            <StatusBadge intent="success">Active</StatusBadge>
           )}
           {/* create_quote_version() refuses an unpriced product rather than
               pricing it at zero; the fix is an admin typing a number. */}

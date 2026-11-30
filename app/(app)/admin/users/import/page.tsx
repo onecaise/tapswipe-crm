@@ -115,7 +115,7 @@ export default function UserImportPage() {
 
       <PageHeader
         title="Import reps"
-        subtitle="Create many accounts from one CSV. Nothing is created until you have seen what the file contains — and everyone created here needs a password issued to them afterwards, from the users list."
+        subtitle="Everyone imported needs a password issued afterwards, from Manage Users."
       />
 
       {/* cacheComponents: true means dynamic fetches need a Suspense boundary. */}

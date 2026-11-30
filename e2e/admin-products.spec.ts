@@ -76,7 +76,7 @@ test.describe("an admin managing the catalog", () => {
 
     await expect(page).toHaveURL(/\/admin\/products\/\d+$/);
     await expect(page.getByRole("heading", { name: BRAND })).toBeVisible();
-    await expect(page.getByText("No products in this brand yet.")).toBeVisible();
+    await expect(page.getByText("No products yet — use Add product.")).toBeVisible();
     brandUrl = page.url();
 
     // Back on the grid, the new brand is a box with nothing in it yet.
@@ -193,9 +193,11 @@ test.describe("an admin managing the catalog", () => {
     await productRow(page, DEVICE.name)
       .getByRole("button", { name: `Restore ${DEVICE.name}` })
       .click();
+    // A live product carries no status badge; Restore is proved by the
+    // Archived badge going away (and the archived_at check below).
     await expect(
-      productRow(page, DEVICE.name).getByText("Active", { exact: true }),
-    ).toBeVisible();
+      productRow(page, DEVICE.name).getByText("Archived", { exact: true }),
+    ).toHaveCount(0);
     device = (await catalogRows(BRAND)).products.find(
       (p) => p.name === DEVICE.name,
     )!;

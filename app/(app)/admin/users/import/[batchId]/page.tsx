@@ -131,9 +131,8 @@ async function BatchReview({
         <Callout tone="warning">
           <p className="font-medium">This import has no rows.</p>
           <p className="mt-1 text-muted-foreground">
-            The file could not be read, or it had a header and nothing under it.
-            Try &ldquo;Read again&rdquo; — if it was the wrong file, abandon this
-            import and upload the right one.
+            Try &ldquo;Read again&rdquo;, or abandon this import and upload the
+            right file.
           </p>
         </Callout>
       ) : (
@@ -184,11 +183,9 @@ async function BatchReview({
                 nobody can sign in yet.
               </p>
               <p className="mt-1 text-muted-foreground">
-                No passwords were issued by this import, deliberately: a list of
-                credentials is not something to hand out in bulk. Each rep gets
-                one when you actually onboard them — open Manage Users, find
-                them, and choose <strong>Reset password</strong>. That shows the
-                password once, for you to pass on directly.
+                No passwords were issued. For each rep, open Manage Users and
+                choose <strong>Reset password</strong> — it shows the password
+                once.
               </p>
               <div className="mt-3">
                 <Button asChild size="sm">
@@ -213,11 +210,8 @@ async function BatchReview({
                 profile
               </p>
               <p className="mt-1 text-muted-foreground">
-                An earlier attempt got half-way through creating these and
-                stopped. They can log in but would land on an error page, and
-                they cannot fix themselves. Running the import again finishes
-                them — it adopts the half-made account rather than refusing the
-                address.
+                An earlier run stopped half-way. These can sign in but land on an
+                error page; running the import again finishes them.
               </p>
               <ul className="mt-2 flex flex-col gap-0.5">
                 {result.orphans.map((row) => (
@@ -235,11 +229,6 @@ async function BatchReview({
               <h2 className="text-sm font-semibold tracking-tight">
                 Already have accounts
               </h2>
-              <p className="text-xs text-muted-foreground">
-                These rows will be passed over and the rest of the file will
-                still import. If one of them is a different person who happens to
-                share an address, that is a problem in the file rather than here.
-              </p>
               <div className="flex flex-col gap-1 rounded-xl border bg-card px-4 py-3">
                 {review.skipped.map((row) => (
                   <p key={row.rowNumber} className="text-xs text-muted-foreground">
@@ -256,37 +245,37 @@ async function BatchReview({
                 Problems in the file
               </h2>
               <p className="text-xs text-muted-foreground">
-                These cannot be fixed here, and nothing will be created until
-                they are gone. Correct the spreadsheet and upload it again, or
-                use &ldquo;Read again&rdquo; if you fixed something outside the
-                file.
+                Nothing is created until these are fixed. Correct the file and
+                upload it again, or use &ldquo;Read again&rdquo;.
               </p>
-              {review.fileProblems.map((problem) => (
-                <div
-                  key={problem.blocker}
-                  className="flex flex-col gap-1 rounded-xl border bg-card px-4 py-3"
-                >
-                  <p className="text-sm font-medium">
-                    {blockerLabel(problem.blocker)}
-                    <span className="ml-2 font-normal text-muted-foreground">
-                      {problem.rows.length} row
-                      {problem.rows.length === 1 ? "" : "s"}
-                    </span>
-                  </p>
-                  <ul className="flex flex-col gap-0.5">
-                    {problem.rows.map((row) => (
-                      <li
-                        key={row.rowNumber}
-                        className="text-xs text-muted-foreground"
-                      >
-                        {/* The file's own line, because that is what an admin
-                            counts when they open it to fix it. */}
-                        Row {row.rowNumber} — {row.detail}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
+              <div className="flex flex-col divide-y rounded-xl border bg-card">
+                {review.fileProblems.map((problem) => (
+                  <div
+                    key={problem.blocker}
+                    className="flex flex-col gap-1 px-4 py-3"
+                  >
+                    <p className="text-sm font-medium">
+                      {blockerLabel(problem.blocker)}
+                      <span className="ml-2 font-normal text-muted-foreground">
+                        {problem.rows.length} row
+                        {problem.rows.length === 1 ? "" : "s"}
+                      </span>
+                    </p>
+                    <ul className="flex flex-col gap-0.5">
+                      {problem.rows.map((row) => (
+                        <li
+                          key={row.rowNumber}
+                          className="text-xs text-muted-foreground"
+                        >
+                          {/* The file's own line, because that is what an admin
+                              counts when they open it to fix it. */}
+                          Row {row.rowNumber} — {row.detail}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
             </section>
           )}
 
@@ -298,8 +287,6 @@ async function BatchReview({
                   : `Ready to create ${review.ready} account${review.ready === 1 ? "" : "s"}.`}
               </p>
               <p className="mt-1 text-muted-foreground">
-                {review.willSkip > 0 &&
-                  `${review.willSkip} row${review.willSkip === 1 ? "" : "s"} will be passed over. `}
                 Accounts are created without a usable password — you issue one
                 per rep from Manage Users when you onboard them.
               </p>
@@ -321,8 +308,7 @@ async function BatchReview({
                 {result.pending === 1 ? "" : "s"} still to do.
               </p>
               <p className="mt-1 text-muted-foreground">
-                Nothing was lost. Every row that finished is recorded above, and
-                carrying on picks up exactly where it stopped.
+                Nothing was lost; carrying on picks up where it stopped.
               </p>
               <div className="mt-3">
                 <UserImportRunButton
@@ -342,9 +328,7 @@ async function BatchReview({
                 Rows that failed
               </h2>
               <p className="text-xs text-muted-foreground">
-                Each one carries the reason the server gave. Trying again is
-                safe: a row that got half-way is finished rather than
-                duplicated.
+                Trying again is safe — nothing is duplicated.
               </p>
               <div className="flex flex-col gap-1 rounded-xl border bg-card px-4 py-3">
                 {result.failures.map((row) => (

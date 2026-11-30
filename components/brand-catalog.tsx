@@ -79,8 +79,8 @@ export async function BrandCatalog({ brand }: { brand: Brand | null }) {
         title={brand?.name ?? "Other (no brand)"}
         subtitle={
           mine.length === 0
-            ? "No products yet."
-            : `${devices} device${devices === 1 ? "" : "s"}, ` +
+            ? undefined
+            :`${devices} device${devices === 1 ? "" : "s"}, ` +
               `${mine.length - devices} add-on${mine.length - devices === 1 ? "" : "s"}` +
               (inactive > 0 ? ` · ${inactive} inactive` : "")
         }
@@ -103,10 +103,7 @@ export async function BrandCatalog({ brand }: { brand: Brand | null }) {
       />
 
       <p className="text-xs text-muted-foreground">
-        Products are archived, never deleted: a quote line records the product
-        it was built from. Editing a price here does not change any quote
-        already built — the price, name and model are copied onto the quote
-        when it is created.
+        Price changes apply to new quotes only; existing quotes keep theirs.
       </p>
     </>
   );

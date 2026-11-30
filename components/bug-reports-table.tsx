@@ -222,7 +222,7 @@ export function BugReportsTable({
         rowKey={(report) => report.id}
         emptyMessage={
           selectable
-            ? "Nothing outstanding. Cleared reports stay on file — the Resolved and Dismissed tabs are where they go."
+            ? "Nothing outstanding."
             : "Nothing here yet."
         }
       />

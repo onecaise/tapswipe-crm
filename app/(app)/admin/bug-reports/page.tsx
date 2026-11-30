@@ -120,7 +120,6 @@ export default function BugReportsPage({
 
       <PageHeader
         title="Bug reports"
-        subtitle="Everything reported through the bubble, newest first. Clearing a report keeps it on file — the Resolved and Dismissed tabs are where it goes."
       />
 
       <Suspense

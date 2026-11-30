@@ -72,27 +72,20 @@ export function UserImportUpload() {
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border bg-card p-4">
-      <div>
-        <p className="text-sm font-medium">Upload a list of reps</p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          A CSV with the columns <span className="font-mono">Full name</span> and{" "}
-          <span className="font-mono">Email</span>.{" "}
-          <span className="font-mono">Role</span>,{" "}
-          <span className="font-mono">Agent #</span>,{" "}
-          <span className="font-mono">Legal name</span> and{" "}
-          <span className="font-mono">LLC legal name</span> are optional — a row
-          with no role becomes an agent, and a rep without both legal names
-          cannot submit a pre-app until you set them on the users list (no LLC?
-          put their own legal name in both). Save as CSV from Excel; up to 200
-          rows per file.
-        </p>
-      </div>
+      <p className="text-xs text-muted-foreground">
+        CSV with <span className="font-mono">Full name</span> and{" "}
+        <span className="font-mono">Email</span>. Optional:{" "}
+        <span className="font-mono">Role</span> (blank = agent),{" "}
+        <span className="font-mono">Agent #</span>,{" "}
+        <span className="font-mono">Legal name</span>,{" "}
+        <span className="font-mono">LLC legal name</span>. Up to 200 rows.
+      </p>
 
       <div className="flex items-center gap-2">
         <Input
           ref={fileRef}
           type="file"
-          // The heading above is a <p>, so the input needs its own name (QA-005).
+          // No visible label names the input, so it needs its own (QA-005).
           aria-label="Rep list (CSV)"
           // Advisory only, and the reason the staging step reports its own error:
           // an accept attribute filters a file picker, it does not stop a

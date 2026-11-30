@@ -247,7 +247,7 @@ export default function ManageUsersPage() {
 
       <PageHeader
         title="Manage Users"
-        subtitle="Accounts are created here, never by self-service sign-up. Deactivate rather than delete — a rep who leaves still owns historical deals and residuals."
+        subtitle="Deactivating keeps a rep's deals and residuals."
         action={
           <div className="flex items-center gap-2">
             {/* Secondary to "New user": one rep at a time is the ordinary case,

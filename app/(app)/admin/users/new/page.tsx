@@ -30,7 +30,6 @@ export default function NewUserPage() {
 
       <PageHeader
         title="New user"
-        subtitle="Creates the account with a one-time password you choose. There is no email invite — you hand the password over yourself, and they replace it the first time they sign in."
       />
 
       {/* cacheComponents: true means the requireAdmin() read needs a Suspense
