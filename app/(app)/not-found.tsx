@@ -25,8 +25,7 @@ export default function NotFound() {
         <div className="flex flex-col gap-2">
           <h1 className="text-2xl font-semibold">We couldn&rsquo;t find that</h1>
           <p className="text-sm text-muted-foreground">
-            The page or record you asked for isn&rsquo;t here. It may have been
-            removed, or it may belong to another rep&rsquo;s book.
+            It may have been removed, or belong to another rep.
           </p>
         </div>
         <Button asChild size="sm">

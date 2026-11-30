@@ -301,7 +301,7 @@ export function ListTable<T>({
                         {/* Deliberately the same treatment as TableHead: a
                             field label here and a column header there are the
                             same thing wearing different layouts. */}
-                        <dt className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                        <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                           {column.header}
                         </dt>
                         <dd className={cn("min-w-0 text-sm", column.className)}>

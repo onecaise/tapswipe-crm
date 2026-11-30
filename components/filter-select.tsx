@@ -43,7 +43,7 @@ export function FilterSelect({
         className={cn(
           // The Input primitive's own classes, so this cannot drift from the
           // date fields sitting beside it in the same row.
-          "flex h-9 w-full min-w-[10rem] rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors",
+          "flex h-9 w-full min-w-[10rem] rounded-md border border-input bg-transparent px-3 py-1 text-base transition-colors",
           "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring md:text-sm",
         )}
       >
