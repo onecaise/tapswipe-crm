@@ -127,10 +127,10 @@ npm run build          # next build (also type-checks)
 npm run lint           # eslint .
 npx tsc --noEmit       # type-check only
 
-npm test               # hermetic suite — PGlite + pure logic, no Docker (3270 tests, 140 files — every file must load)
+npm test               # hermetic suite — PGlite + pure logic, no Docker (3274 tests, 140 files — every file must load)
 npm run test:live      # local stack over HTTP — needs `supabase start` + `functions serve` (396 tests)
 npm run test:deployed  # read-only assertions about the DEPLOYED projects (29 tests)
-npm run test:e2e       # Playwright, real browser against the app on the local stack (432 tests, 6 of them setup; last full run 30 Nov 2026: 429 passed, 3 failed — Manage Users at 1024 on fresh fixture data, and two local Kong 502s on `dashboard_counts`)
+npm run test:e2e       # Playwright, real browser against the app on the local stack (487 tests, 6 of them setup; last full run 30 Nov 2026, after the UI cleanup: 485 passed, 2 failed — Manage Users at 1024 on fresh fixture data, and the reset-email spec after a `db reset` left local Auth on its default template; both pass alone, the second after `supabase stop`/`start`)
 npm run test:e2e:ui    # the same, in Playwright's watch/inspect UI
 
 npx supabase start                       # local stack (API :54321, DB :54322, Studio :54323, mail :54324)
@@ -240,6 +240,7 @@ Everything below was moved verbatim out of this file; one line each.
 - `docs/design/merchants-and-dashboard.md` — the merchants list (paging, sort, filters, admin bulk actions), the tabbed merchant page and the dashboard lead board: the design, the owner's 24 Nov 2026 decisions and deploy rules, and the phases (1a built: the `merchant_list` view).
 - `docs/design/intake-and-reports.md` — the intake, MID-based residual import, overrides and reports memo: Owen's binding decisions, the phased build plan and every phase's build notes.
 - `docs/design/override-funding.md` — an override paid from the owner's side or the company's share: the design, the invariant to the cent, the existing-data change (91 to company, Lamar stays owner), the ISO Hub reconciliation, and what was built.
+- `docs/design/payouts-month-page.md` — the monthly payout page redesign (30 Nov 2026): one row per rep, overrides in collapsed groups with tags, the processor-month actions in the header, and the acceptance spec that holds it to master's figures.
 - `docs/tapswipe_crm_master_plan.md` — product master plan.
 
 Keep everything of ours **above** the marker below. `next dev` regenerates the block between `BEGIN:nextjs-agent-rules` and `END:nextjs-agent-rules` and deletes whatever else sits inside it — that is how this index went missing on 21 Oct 2026. `tests/unit/claude-md.test.ts` fails if a heading of ours is inside the block or a `docs/claude/*.md` file is missing from the index.

@@ -42,8 +42,18 @@ Branch `payouts-month-redesign`, cut from `ui-text-cleanup` at `8290b54`.
 | Redesign: `components/payout-month-ledger.tsx` (client shell), `payout-overrides.tsx` (two groups, tags), the page, `overrideLineTags()` | done |
 | Acceptance spec `e2e/payouts-month-page.spec.ts` (19 tests, proved by a one-cent mutation) and the existing payout specs updated | done |
 | Screenshots in `C:\Users\owen\tapswipe-ui-cleanup-screenshots\` | done |
-| End-of-session verification | next |
+| End-of-session verification | done |
+
+## End-of-session verification (on `ace1d92`)
+
+- `npm test`: 140 files, 3274 passed (3270 plus the four `overrideLineTags` tests).
+- `npx supabase db reset`, then `npm run test:live`: 29 files, 396 passed.
+- One full `npm run test:e2e`: 487 tests, 485 passed, 2 failed.
+  - `manage-users-layout.spec.ts:104` at 1024: the table was exactly as wide as its card (958). This is the known flake; it passes alone.
+  - `qa/auth-confirm-redirect.spec.ts:124`: the reset email linked to `/auth/v1/verify`. After the `db reset`, local Auth had restarted on its default template. Neither branch touches `supabase/` or the auth pages. After `supabase stop` / `supabase start` it passed alone, 16/16.
+- `npm run build`, `npx tsc --noEmit`, `npm run lint`: clean.
+- CLAUDE.md test counts updated. Nothing pushed.
 
 ## End of session
 
-One full e2e run, `npm test`, `npm run test:live` (after `db reset`), build, tsc and lint; then the test counts in CLAUDE.md.
+Done: see "End-of-session verification" above.
