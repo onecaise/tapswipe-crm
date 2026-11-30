@@ -130,7 +130,7 @@ npx tsc --noEmit       # type-check only
 npm test               # hermetic suite — PGlite + pure logic, no Docker (3270 tests, 140 files — every file must load)
 npm run test:live      # local stack over HTTP — needs `supabase start` + `functions serve` (396 tests)
 npm run test:deployed  # read-only assertions about the DEPLOYED projects (29 tests)
-npm run test:e2e       # Playwright, real browser against the app on the local stack (385 tests, 6 of them setup; last full run 385, 11 Nov 2026)
+npm run test:e2e       # Playwright, real browser against the app on the local stack (432 tests, 6 of them setup; last full run 30 Nov 2026: 429 passed, 3 failed — Manage Users at 1024 on fresh fixture data, and two local Kong 502s on `dashboard_counts`)
 npm run test:e2e:ui    # the same, in Playwright's watch/inspect UI
 
 npx supabase start                       # local stack (API :54321, DB :54322, Studio :54323, mail :54324)
