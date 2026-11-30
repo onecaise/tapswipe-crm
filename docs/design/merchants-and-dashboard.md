@@ -298,9 +298,10 @@ Move 14 merchants to Jordan Ortiz
     must be read again before it can be committed.
 
   What this changes
+  • Payout months already committed keep the previous agent; only later months follow the change.
   • From the next residual month committed, these merchants' residuals are paid to Jordan Ortiz
     at each merchant's own rate (unchanged).
-  • Months already committed do not change. A committed month changes only if it is replaced,
+  • A committed month changes only if it is replaced,
     and a replace pays the WHOLE month again from the owners and rates at that moment — so
     replacing September after this move pays September to Jordan Ortiz.
   • Months marked paid never change; a correction there is an adjustment line.
@@ -309,10 +310,10 @@ Move 14 merchants to Jordan Ortiz
                      [Cancel]   [Continue with the 12 that can move]
 ```
 
-The processor dialog reads the same, with its own effect text: "Residual files are matched to
+The processor dialog reads the same, with its own effect text: "Payout months already committed keep the previous processor; only later months follow the change. Residual files are matched to
 merchants by MID, not by processor. Changing the processor changes which processor's file is
 expected to carry this MID: a file from another processor will ask you to confirm a processor
-mismatch. It does not change the rate or who is paid. Committed months are unchanged until
+mismatch. It does not change the rate or who is paid. A committed month changes only if it is
 replaced." (It is still treated as a payroll change, as the owner asked: preview, reason, audit.)
 
 #### Status and export

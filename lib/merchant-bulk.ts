@@ -120,15 +120,17 @@ export function awaitingText(kind: BulkKind, result: BulkResult): string | null 
 export function effectText(kind: BulkKind, toLabel: string): string[] {
   if (kind === "move") {
     return [
+      "Payout months already committed keep the previous agent; only later months follow the change.",
       `From the next residual month committed, these merchants' residuals are paid to ${toLabel} at each merchant's own rate (unchanged).`,
-      "Months already committed do not change. A committed month changes only if it is replaced, and a replace pays the WHOLE month again from the owners and rates at that moment — so replacing a month after this move pays that month to " +
+      "A committed month changes only if it is replaced, and a replace pays the WHOLE month again from the owners and rates at that moment — so replacing a month after this move pays that month to " +
         `${toLabel}.`,
       "Months marked paid never change; a correction there is an adjustment line.",
     ];
   }
   return [
+    "Payout months already committed keep the previous processor; only later months follow the change.",
     "Residual files are matched to merchants by MID, not by processor. Changing the processor changes which processor's file is expected to carry this MID: a file from another processor will ask you to confirm a processor mismatch.",
-    "It does not change the rate or who is paid. Committed months are unchanged until replaced.",
+    "It does not change the rate or who is paid. A committed month changes only if it is replaced.",
   ];
 }
 

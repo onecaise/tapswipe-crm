@@ -93,6 +93,9 @@ describe("the words", () => {
   });
 
   it("says a move pays the new owner from the next committed month, and paid months never change", () => {
+    expect(effectText("move", "Jordan Ortiz")[0]).toBe(
+      "Payout months already committed keep the previous agent; only later months follow the change.",
+    );
     const text = effectText("move", "Jordan Ortiz").join(" ");
     expect(text).toContain("From the next residual month committed, these merchants' residuals are paid to Jordan Ortiz");
     expect(text).toContain("replace pays the WHOLE month again");
@@ -100,6 +103,9 @@ describe("the words", () => {
   });
 
   it("says a processor change does not change who is paid", () => {
+    expect(effectText("processor", "TSYS")[0]).toBe(
+      "Payout months already committed keep the previous processor; only later months follow the change.",
+    );
     const text = effectText("processor", "TSYS").join(" ");
     expect(text).toContain("matched to merchants by MID, not by processor");
     expect(text).toContain("does not change the rate or who is paid");
