@@ -13,20 +13,11 @@ import {
   type WithOwner,
 } from "@/lib/annotations";
 import { loadMyTaskDigest } from "@/lib/annotations-data";
-import {
-  dashboardCountArgs,
-  parseDashboardFilters,
-  type DashboardCounts,
-  type DashboardFilters,
-  type DashboardSearchParams,
-} from "@/lib/dashboard";
-import { LEAD_STATUS_LABELS, isLeadStatus } from "@/lib/leads";
+import { dashboardCountArgs, type DashboardCounts } from "@/lib/dashboard";
+import { parseBoardParams, type BoardParams } from "@/lib/lead-board";
 import { MISSING_LOCATION_FILTER } from "@/lib/merchants";
 import { formatDate } from "@/lib/format";
-import {
-  DashboardFilterBar,
-  type DashboardFilterOptions,
-} from "@/components/dashboard-filters";
+import { LeadBoard } from "@/components/lead-board";
 import { PageHeader } from "@/components/page-header";
 import { PageShell } from "@/components/page-shell";
 import { Callout } from "@/components/callout";
@@ -34,120 +25,53 @@ import { CityAccountsSearch } from "@/components/city-accounts-search";
 import { StatCard } from "@/components/stat-card";
 import { Badge } from "@/components/ui/badge";
 
+type DashboardSearchParams = { rep?: string | string[]; stage?: string | string[] };
+
 /**
- * The filter bar and the stat row it drives.
+ * The compact strip of five figures and the lead board under it (phase 3a of
+ * docs/design/merchants-and-dashboard.md, §3.1-3.3). The filter bar is gone;
+ * an admin's one filter is the board's rep, which the strip follows too.
  *
- * One `dashboard_counts()` RPC rather than five head:true selects, which makes
- * the figures a single snapshot instead of five reads that can disagree. The
- * function is SECURITY INVOKER, so the caller's own RLS scopes every count
- * inside it: an agent gets the size of their own book, an admin the company's,
- * with no role branch anywhere.
+ * One dashboard_counts() RPC for the strip, security INVOKER, so the caller's
+ * own RLS scopes every figure: an agent gets the size of their own book, an
+ * admin the company's or one rep's. The rep argument is ANDed with the policy
+ * rather than standing in for it, which is why a rep can never be sent one
+ * (parseBoardParams drops ?rep= for a rep) and why it would give them zeros
+ * if they were.
  *
- * **The filters do not change that, and the distinction is worth holding on
- * to.** This page used to carry no `agent_id` filter at all, on the grounds
- * that a copy of a policy in application code is how the two drift apart. That
- * rule is about a query meaning *everything I may see*. What goes to the RPC
- * here means *a subset of it, chosen by the reader* — it is ANDed with the
- * policy rather than standing in for it, which is why a rep sending
- * `?rep=<someone else>` gets zeros and why there is no permission check in this
- * function. Adding one would imply the RPC needed it. See lib/dashboard.ts and
- * tests/rls/dashboard-filters.test.ts.
- *
- * The cards are ordered as a funnel, left to right — ghost sheet, lead,
- * pre-app, merchant — which is also why `active_leads` excludes leads that
- * already have a pre-app. A deal is counted once, at the stage it has reached.
+ * The strip reads as a funnel, left to right -- ghost sheet, lead, pre-app,
+ * merchant -- which is why "Unconverted leads" excludes leads that already
+ * have a pre-app. The board's columns are the other view of the same leads:
+ * by the stage a rep set, not by the records that prove a win.
  */
 async function DashboardOverview({
   searchParams,
 }: {
   searchParams: Promise<DashboardSearchParams>;
 }) {
-  const filters = parseDashboardFilters(await searchParams);
   const profile = await requireUser();
   const isAdmin = profile.role === "admin";
+  const params: BoardParams = parseBoardParams(await searchParams, isAdmin);
 
   const supabase = await createClient();
-
-  // The filter arguments ride straight into the same invoker RPC. There is no
-  // permission check here and there must not be one: an agent who sends
-  // ?rep=<another rep> gets zeros because the policy and the filter cannot both
-  // hold, which is a property of the function rather than of this page. Adding
-  // a check would imply the function needed one.
-  const [{ data, error }, options] = await Promise.all([
-    supabase.rpc("dashboard_counts", dashboardCountArgs(filters)).maybeSingle(),
-    loadFilterOptions(isAdmin),
-  ]);
+  const { data, error } = await supabase
+    .rpc("dashboard_counts", dashboardCountArgs(params.rep))
+    .maybeSingle();
 
   return (
-    <div className="flex flex-col gap-4">
-      <DashboardFilterBar
-        filters={filters}
-        isAdmin={isAdmin}
-        options={options}
-      />
-      <DashboardStats
-        counts={data as DashboardCounts | null}
-        error={error?.message ?? null}
-        filters={filters}
-      />
+    <div className="flex flex-col gap-6">
+      <DashboardStrip counts={data as DashboardCounts | null} error={error?.message ?? null} />
+      <LeadBoard params={params} isAdmin={isAdmin} />
     </div>
   );
 }
 
-/**
- * The rep, manager and territory lists behind the admin-only selects.
- *
- * One read of `profiles`, derived three ways. RLS does the scoping as usual —
- * an admin sees every row, which is why this is only called for one — and the
- * manager list is built from the manager_id values actually in use rather than
- * from every profile: a "manager" who manages nobody is an option whose every
- * result is zero.
- */
-async function loadFilterOptions(
-  isAdmin: boolean,
-): Promise<DashboardFilterOptions> {
-  if (!isAdmin) return { reps: [], managers: [], territories: [] };
-
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("profiles")
-    .select("id, full_name, territory, manager_id")
-    .order("full_name", { ascending: true });
-
-  const profiles = (data ?? []) as {
-    id: string;
-    full_name: string;
-    territory: string | null;
-    manager_id: string | null;
-  }[];
-
-  const managerIds = new Set(
-    profiles.map((p) => p.manager_id).filter((id): id is string => id !== null),
-  );
-
-  return {
-    reps: profiles.map((p) => ({ id: p.id, full_name: p.full_name })),
-    managers: profiles
-      .filter((p) => managerIds.has(p.id))
-      .map((p) => ({ id: p.id, full_name: p.full_name })),
-    territories: [
-      ...new Set(
-        profiles
-          .map((p) => p.territory)
-          .filter((t): t is string => t !== null && t.trim() !== ""),
-      ),
-    ].sort((a, b) => a.localeCompare(b)),
-  };
-}
-
-function DashboardStats({
+function DashboardStrip({
   counts,
   error,
-  filters,
 }: {
   counts: DashboardCounts | null;
   error: string | null;
-  filters: DashboardFilters;
 }) {
   if (error || !counts) {
     return (
@@ -157,50 +81,20 @@ function DashboardStats({
     );
   }
 
-  // `count(*)` is bigint, so PostgREST sends these as strings; Number() rather
-  // than trusting the shape. An absent figure renders "—" rather than a
-  // confident zero, which would read as an empty book — and that is also what
-  // makes `leads_at_stage` safe to leave null: "you did not ask" never prints
-  // as "there are none".
   const show = (key: keyof DashboardCounts) => {
     const raw = counts[key];
     return raw === null || raw === undefined ? "—" : Number(raw);
   };
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-      <StatCard label="Ghost sheets" value={show("ghost_sheets_total")} />
-      {/* "Unconverted", not "Active". The figure is leads with no pre-app yet —
-          it ignores leads.status entirely, so a lead the rep closed as lost
-          still counted under the old label until someone started an
-          application for it. Filtering on status instead would mean inventing a
-          closed-lead vocabulary, which lib/leads.ts warns against precisely
-          because the column is unconstrained free text. The count is right for
-          a funnel; only the word was wrong. */}
-      <StatCard label="Unconverted leads" value={show("active_leads")} />
-      <StatCard label="Pre-apps" value={show("pre_apps_total")} />
-      <StatCard label="Active merchants" value={show("active_merchants")} />
-      {/* The one red figure on the row: open tickets are the only number here
-          that represents work someone still has to do. */}
-      <StatCard label="Open tickets" value={show("open_tickets")} accent />
-
-      {/* A SIXTH card, shown only when a stage was asked for, and deliberately
-          not folded into "Unconverted leads". That figure means "a lead no
-          pre-app points at yet" — a funnel position the records prove — while a
-          stage is something a rep types. One card cannot be both: filtering the
-          funnel figure by 'application_sent' would read as near-zero, because
-          those leads are exactly the ones a pre-app points at. See the
-          leads_at_stage note in the migration. */}
-      {filters.stage !== "all" && (
-        <StatCard
-          label={`Leads at ${
-            isLeadStatus(filters.stage)
-              ? LEAD_STATUS_LABELS[filters.stage].toLowerCase()
-              : filters.stage
-          }`}
-          value={show("leads_at_stage")}
-        />
-      )}
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-5" data-testid="dashboard-strip">
+      <StatCard compact label="Ghost sheets" value={show("ghost_sheets_total")} />
+      {/* "Unconverted": leads with no pre-app yet, whatever their stage. */}
+      <StatCard compact label="Unconverted leads" value={show("active_leads")} />
+      <StatCard compact label="Pre-apps" value={show("pre_apps_total")} />
+      <StatCard compact label="Active merchants" value={show("active_merchants")} />
+      {/* The one red figure: open tickets are work someone still has to do. */}
+      <StatCard compact label="Open tickets" value={show("open_tickets")} accent />
     </div>
   );
 }
@@ -254,8 +148,8 @@ async function DashboardTasks() {
               otherwise read this list as that rep's. It is always the
               signed-in user's own: DashboardTasks never touches searchParams,
               and loadMyTaskDigest takes profile.id and nothing else. */}
-          <p className="text-xs text-muted-foreground">
-            Your own work. Not affected by the filters above.
+          <p className="text-xs text-muted-foreground" data-testid="tasks-own-work">
+            Your own work. Not affected by the rep filter above.
           </p>
         </div>
         {/* Both the word and the URL come from TASK_INDEX_FILTER_OPTIONS, so
@@ -380,8 +274,8 @@ function TaskGroup({
  * admin-only, and RLS would give a rep only their own count anyway, which is a
  * number with nowhere to go.
  *
- * A Callout and NOT a StatCard, deliberately. Every StatCard on this page is
- * one of the filtered figures — e2e/dashboard-filters.spec.ts cross-reads them
+ * A Callout and NOT a StatCard, deliberately. Every StatCard on this page (the strip) is
+ * one of the strip's figures — the retired e2e/dashboard-filters.spec.ts cross-read them
  * as a set, and "a date range in the past empties every figure" is the page's
  * contract. This count ignores the filters, so as a card it was a figure that
  * broke that promise; it went red in four specs and was moved. It also renders
@@ -490,11 +384,11 @@ export default function DashboardPage({
 
 function StatsSkeleton() {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
       {[0, 1, 2, 3, 4].map((i) => (
         <div
           key={i}
-          className="h-[74px] animate-pulse rounded-xl border bg-card"
+          className="h-[58px] animate-pulse rounded-xl border bg-card"
         />
       ))}
     </div>

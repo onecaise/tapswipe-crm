@@ -105,3 +105,22 @@ in `auth` is granted. `tests/live/lead-board.test.ts` proves the function on the
 **C2. A move FROM Lost through `move_lead_to_lost()` is refused (22023, "This lead is already
 lost.")**; the board never offers it, and moving out of Lost is the ordinary client UPDATE, which
 clears `lost_reason` and leaves the note.
+
+**C3. Mouse and Touch sensors rather than one Pointer sensor.** The design names `PointerSensor`
+(5px) and `TouchSensor` (250ms). A Pointer sensor also handles touch, with the 5px rule, which would
+start a drag on any finger slide and fight the board's scroll on an iPad. *Chosen:* `MouseSensor`
+(5px) + `TouchSensor` (250ms press, 8px tolerance) + `KeyboardSensor`, which is the behaviour the
+design describes for each device.
+
+**C4. The keyboard drag records the column its arrows chose.** With seven columns in a scrolling
+board, dnd-kit's KeyboardSensor scrolls the board instead of moving the card once the next column is
+past the middle, so its collision "over" stays on the old column (measured: a keyboard drop from
+Contacted landed back in Contacted). The arrow keys now step through the board's stage order,
+announce the column, scroll it into view, and the drop uses that column.
+
+**C5. A chosen "Move to…" stage is applied when the menu has closed**, and the moved card's button
+takes focus once its save finishes (it is disabled while in flight). Moving the card while its menu
+was still open unmounted the menu mid-close and left focus on the page body.
+
+**C6. The admin's rep filter lists active reps**, like the old dashboard bar's rep list did not
+(it listed every profile). A deactivated rep's leads are still on the all-reps board.

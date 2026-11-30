@@ -4191,3 +4191,77 @@ export async function bulkAudits(action: string): Promise<{ row_id: string; deta
   if (error) throw new Error(`bulk audits: ${error.message}`);
   return (data ?? []) as { row_id: string; detail: string | null }[];
 }
+
+/**
+ * The dashboard lead board (phases 3a/3b of
+ * docs/design/merchants-and-dashboard.md). agent's leads: one each in New,
+ * Contacted and Qualified, plus 22 in Nurturing (one more page than the
+ * board's 20); agent2's: one in New. DBAs start with BOARD_FIXTURE.prefix so
+ * the specs can find and clear them; the "Moved to Lost" notes the specs
+ * write on them are cleared with them. Recreated whole each time.
+ */
+export const BOARD_FIXTURE = {
+  prefix: "E2E Board",
+  agent: { new: "E2E Board New", contacted: "E2E Board Contacted", qualified: "E2E Board Qualified" },
+  agent2: "E2E Board Other Rep",
+  nurturing: 22,
+} as const;
+
+export async function clearBoardLeads(): Promise<void> {
+  const db = serviceClient();
+  const { data, error } = await db.from("leads").select("id").like("dba", `${BOARD_FIXTURE.prefix}%`);
+  if (error) throw new Error(`board leads: ${error.message}`);
+  const ids = (data ?? []).map((row) => row.id as number);
+  if (ids.length === 0) return;
+  const { error: notesError } = await db.from("notes").delete().eq("owner_type", "lead").in("owner_id", ids);
+  if (notesError) throw new Error(`board notes: ${notesError.message}`);
+  const { error: deleteError } = await db.from("leads").delete().in("id", ids);
+  if (deleteError) throw new Error(`board leads delete: ${deleteError.message}`);
+  await db.from("audit_log").delete().in("table_name", ["leads", "notes"]).in("row_id", ids.map(String));
+}
+
+export async function seedBoardLeads(): Promise<void> {
+  await clearBoardLeads();
+  const db = serviceClient();
+  const { data: people, error: peopleError } = await db.from("profiles").select("id, email")
+    .in("email", [PERSONAS.agent.email, PERSONAS.agent2.email]);
+  if (peopleError || (people ?? []).length !== 2) throw new Error(`board personas: ${peopleError?.message}`);
+  const idOf = (email: string) => people!.find((p) => p.email === email)!.id as string;
+  const agent = idOf(PERSONAS.agent.email);
+  const agent2 = idOf(PERSONAS.agent2.email);
+  const rows = [
+    { agent_id: agent, dba: BOARD_FIXTURE.agent.new, contact_name: "Nia New", status: "new" },
+    { agent_id: agent, dba: BOARD_FIXTURE.agent.contacted, contact_name: "Cal Contacted", status: "contacted" },
+    { agent_id: agent, dba: BOARD_FIXTURE.agent.qualified, contact_name: "Quin Qualified", status: "qualified" },
+    { agent_id: agent2, dba: BOARD_FIXTURE.agent2, contact_name: "Otto Other", status: "new" },
+    ...Array.from({ length: BOARD_FIXTURE.nurturing }, (_, i) => ({
+      agent_id: agent,
+      dba: `${BOARD_FIXTURE.prefix} Nurture ${String(i + 1).padStart(2, "0")}`,
+      contact_name: null,
+      status: "nurturing",
+    })),
+  ];
+  const { error } = await db.from("leads").insert(rows);
+  if (error) throw new Error(`board leads: ${error.message}`);
+}
+
+/** A board lead's stored stage and Lost reason, by DBA. */
+export async function boardLead(dba: string): Promise<{ id: number; status: string; lost_reason: string | null }> {
+  const { data, error } = await serviceClient().from("leads").select("id, status, lost_reason").eq("dba", dba).single();
+  if (error || !data) throw new Error(`board lead ${dba}: ${error?.message}`);
+  return data as { id: number; status: string; lost_reason: string | null };
+}
+
+/** Changes a lead's stage behind the board's back (a second session). */
+export async function setBoardLeadStatus(dba: string, status: string): Promise<void> {
+  const { error } = await serviceClient().from("leads").update({ status }).eq("dba", dba);
+  if (error) throw new Error(`board lead ${dba}: ${error.message}`);
+}
+
+/** The "Moved to Lost" notes on a board lead. */
+export async function lostNotes(dba: string): Promise<{ body: string; agent_id: string }[]> {
+  const { id } = await boardLead(dba);
+  const { data } = await serviceClient().from("notes").select("body, agent_id")
+    .eq("owner_type", "lead").eq("owner_id", id).like("body", "Moved to Lost:%");
+  return (data ?? []) as { body: string; agent_id: string }[];
+}

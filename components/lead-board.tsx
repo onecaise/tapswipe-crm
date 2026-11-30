@@ -1,0 +1,106 @@
+import Link from "next/link";
+
+import { createClient } from "@/lib/supabase/server";
+import {
+  BOARD_CARD_COLUMNS,
+  BOARD_PAGE_SIZE,
+  BOARD_STAGES,
+  countsFromRows,
+  emptyColumns,
+  type BoardCard,
+  type BoardParams,
+} from "@/lib/lead-board";
+import { FilterSelect } from "@/components/filter-select";
+import { LeadBoardClient } from "@/components/lead-board-client";
+import { Button } from "@/components/ui/button";
+
+/**
+ * The lead board's server half (phase 3a of
+ * docs/design/merchants-and-dashboard.md, §3.3): the column counts from the
+ * invoker lead_board_counts(), and the first 20 cards of each column in the
+ * leads list's order -- seven reads in parallel, every one RLS-scoped, so a
+ * rep's board is their own leads and an admin's is everyone's (or one rep's,
+ * from ?rep=). No agent filter in application code for a rep.
+ */
+export async function LeadBoard({ params, isAdmin }: { params: BoardParams; isAdmin: boolean }) {
+  const supabase = await createClient();
+
+  const column = (stage: string) => {
+    let query = supabase.from("leads").select(BOARD_CARD_COLUMNS).eq("status", stage);
+    if (params.rep !== null) query = query.eq("agent_id", params.rep);
+    return query
+      .order("next_followup_date", { ascending: true, nullsFirst: false })
+      .order("id", { ascending: false })
+      .range(0, BOARD_PAGE_SIZE - 1);
+  };
+
+  const [countsResult, people, ...columns] = await Promise.all([
+    supabase.rpc("lead_board_counts", { agent_id_input: params.rep }),
+    isAdmin
+      ? supabase.from("profiles").select("id, full_name, is_active").order("full_name")
+      : Promise.resolve({ data: [] as { id: string; full_name: string; is_active: boolean }[], error: null }),
+    ...BOARD_STAGES.map(column),
+  ]);
+
+  const failed = countsResult.error ?? columns.find((c) => c.error)?.error ?? null;
+  if (failed) {
+    return <p className="text-sm text-destructive">Could not load the lead board: {failed.message}</p>;
+  }
+
+  const { counts, needsReview } = countsFromRows((countsResult.data ?? []) as { status: string; n: number }[]);
+  const cards = emptyColumns();
+  BOARD_STAGES.forEach((stage, i) => {
+    cards[stage] = (columns[i].data ?? []) as BoardCard[];
+  });
+
+  const profiles = (people.data ?? []) as { id: string; full_name: string; is_active: boolean }[];
+  const repNames = Object.fromEntries(profiles.map((p) => [p.id, p.full_name]));
+  const today = new Date().toISOString().slice(0, 10);
+
+  return (
+    <section aria-labelledby="lead-board-heading" className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2 id="lead-board-heading" className="text-lg font-semibold">
+          Leads
+        </h2>
+        {isAdmin && (
+          // A plain GET form, like the merchants filters: works without JS,
+          // and the rep lives in the URL. The stage rides along for a phone.
+          <form method="get" action="/dashboard" className="flex items-end gap-2">
+            <FilterSelect
+              idPrefix="board"
+              name="rep"
+              label="Rep"
+              value={params.rep ?? ""}
+              anyLabel="All reps"
+              options={profiles.filter((p) => p.is_active).map((p) => ({ value: p.id, label: p.full_name }))}
+            />
+            {params.stage !== "new" && <input type="hidden" name="stage" value={params.stage} />}
+            <Button type="submit" size="sm" variant="outline" className="min-h-9">
+              Show
+            </Button>
+          </form>
+        )}
+      </div>
+
+      {needsReview > 0 && (
+        <p className="text-sm" data-testid="needs-review">
+          {needsReview} {needsReview === 1 ? "lead needs" : "leads need"} a stage —{" "}
+          <Link href="/leads" className="underline underline-offset-4">
+            review
+          </Link>
+        </p>
+      )}
+
+      <LeadBoardClient
+        // A new board for a new rep filter; a refresh hands the same key new props.
+        key={params.rep ?? "all"}
+        initial={{ columns: cards, counts }}
+        params={params}
+        isAdmin={isAdmin}
+        repNames={repNames}
+        today={today}
+      />
+    </section>
+  );
+}

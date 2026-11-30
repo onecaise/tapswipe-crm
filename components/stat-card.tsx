@@ -20,10 +20,17 @@ export function StatCard({
   value,
   accent = false,
   href,
+  compact = false,
 }: {
   label: string;
   value: React.ReactNode;
   accent?: boolean;
+  /**
+   * The dashboard's slim strip above the lead board (phase 3a): less padding
+   * and a smaller figure. Same two paragraphs, so the geometry specs still
+   * find the label and the figure.
+   */
+  compact?: boolean;
   /** Where this figure's outstanding work is done. Omit for a plain card. */
   href?: string;
 }) {
@@ -42,7 +49,8 @@ export function StatCard({
           //
           // leading-tight rather than leading-none because a wrapped number on
           // leading-none has its lines touching.
-          "mt-1.5 text-2xl font-bold leading-tight tracking-tight break-words",
+          "font-bold leading-tight tracking-tight break-words",
+          compact ? "mt-0.5 text-lg" : "mt-1.5 text-2xl",
           accent && "text-primary",
         )}
       >
@@ -64,7 +72,7 @@ export function StatCard({
   // have passed against it. BOTH branches below carry it, and both keep the
   // label and figure as the card's only two <p>s, because those specs read the
   // first and last paragraph inside the slot.
-  const shell = "min-w-0 rounded-xl border bg-card px-4 py-3.5";
+  const shell = cn("min-w-0 rounded-xl border bg-card", compact ? "px-3 py-2" : "px-4 py-3.5");
 
   if (href === undefined) {
     return (
