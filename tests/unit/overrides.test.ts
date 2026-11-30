@@ -9,6 +9,7 @@ import {
   overrideIdsOf,
   overrideInForce,
   overrideLineLabel,
+  overrideLineTags,
   overrideMonths,
   parseOverridePct,
   type MerchantOverride,
@@ -108,6 +109,31 @@ describe("overrideLineLabel (memo A4c)", () => {
     expect(overrideLineLabel(line, view, false)).toBe("Override received");
     expect(overrideLineLabel({ ...line, override_funded_by: "owner" }, view, true)).toBe("Override received · 10% of residual");
     expect(COMPANY_FUNDER).toBe("Tapswipe (company share)");
+  });
+});
+
+describe("overrideLineTags (the month page)", () => {
+  const view = { override_id: 7, recipient_name: "Dana Cole", override_pct: 10 };
+
+  it("a debit tags the percent and who receives it, the same facts as its label", () => {
+    expect(overrideLineTags({ override_role: "debit" }, view, false)).toEqual(["10%", "to Dana Cole"]);
+    expect(overrideLineTags({ override_role: "debit" }, view, true)).toEqual(["10%", "to Dana Cole"]);
+  });
+
+  it("a debit whose name could not load gets no tags, never a guess", () => {
+    expect(overrideLineTags({ override_role: "debit" }, undefined, false)).toEqual([]);
+  });
+
+  it("the recipient of a credit gets no tags: no percent, no funder (memo A4c)", () => {
+    const line = { override_role: "credit" as const, override_funded_by: "company" as const };
+    expect(overrideLineTags(line, view, false)).toEqual([]);
+  });
+
+  it("an admin reading a credit gets the percent and who funds it", () => {
+    const line = { override_role: "credit" as const, override_funded_by: "company" as const };
+    expect(overrideLineTags(line, view, true)).toEqual(["10%", "company-funded"]);
+    expect(overrideLineTags({ ...line, override_funded_by: "owner" }, view, true)).toEqual(["10%", "owner-funded"]);
+    expect(overrideLineTags({ override_role: "credit" }, undefined, true)).toEqual([]);
   });
 });
 

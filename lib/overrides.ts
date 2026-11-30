@@ -300,6 +300,38 @@ export function overrideLineLabel(
     .join(" · ");
 }
 
+/**
+ * The same facts as overrideLineLabel, as short tags for the monthly payout
+ * page, where every line used to repeat a sentence. The group a line sits in
+ * ("Overrides paid" / "Overrides received") already says which side it is,
+ * so the tags carry only what differs line to line:
+ *
+ *   * a debit: the percent and who receives it;
+ *   * a credit, for an admin: the percent and who funds it;
+ *   * a credit, for a rep: nothing (memo A4c: the recipient learns the
+ *     merchant's name and the amount, not the percent).
+ *
+ * The statements keep the sentence (overrideLineLabel).
+ */
+export function overrideLineTags(
+  line: { override_role: "debit" | "credit" | null; override_funded_by?: OverrideFunding | null },
+  view: OverrideRecipientView | undefined,
+  isAdmin: boolean,
+): string[] {
+  const pct = view ? `${Number(view.override_pct)}%` : null;
+  if (line.override_role === "debit") {
+    return [pct, view ? `to ${view.recipient_name}` : null].filter((tag): tag is string => tag !== null);
+  }
+  if (!isAdmin) return [];
+  const funding =
+    line.override_funded_by === "company"
+      ? "company-funded"
+      : line.override_funded_by === "owner"
+        ? "owner-funded"
+        : null;
+  return [pct, funding].filter((tag): tag is string => tag !== null);
+}
+
 /** The ids of the overrides a set of lines names. */
 export function overrideIdsOf(rows: readonly { override_id?: number | null }[]): number[] {
   return [

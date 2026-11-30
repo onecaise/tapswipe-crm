@@ -4265,3 +4265,215 @@ export async function lostNotes(dba: string): Promise<{ body: string; agent_id: 
     .eq("owner_type", "lead").eq("owner_id", id).like("body", "Moved to Lost:%");
   return (data ?? []) as { body: string; agent_id: string }[];
 }
+
+/**
+ * The override-heavy month for the payout month page redesign (Part B of the
+ * 30 Nov 2026 UI cleanup, docs/design/payouts-month-page.md): one month that
+ * holds nothing else, so every figure the page shows is this fixture's and is
+ * the same on every run.
+ *
+ *   * HEAVY_FIXTURE.overrides merchants owned by the agent, each with a 5%
+ *     override to agent3: odd ones company-funded (a credit only), even ones
+ *     owner-funded (a debit on the agent and a credit on agent3). The last is
+ *     a clawback month (negative residual), so its lines flip sign.
+ *   * A shared merchant (agent signs, agent2 partners) with no override.
+ *   * One merchant of agent2's and one of agent3's, so the recipient has
+ *     merchant lines next to the 80+ credits.
+ *   * A second processor's file for agent2, three lines, marked paid.
+ *   * After both commits, the funding of one override changes, so the first
+ *     processor-month needs a replace (override_funding_pending).
+ *
+ * The month is the oldest in the import window with no batch and no ledger
+ * line at all. Reruns clear their own first, by file name and MID prefix.
+ */
+export const HEAVY_FIXTURE = {
+  prefix: "E2E-HEAVY",
+  overrides: 86,
+  pct: 5,
+  open: { processor: "Square", file: "e2e-heavy-open.xlsx" },
+  paid: { processor: "PayBright", file: "e2e-heavy-paid.xlsx" },
+} as const;
+
+export type HeavyFixture = {
+  period: string;
+  ids: { admin: string; agent: string; agent2: string; agent3: string };
+  openBatchId: number;
+  paidBatchId: number;
+};
+
+const heavyResidual = (i: number) => Math.round((100 + i * 7.13) * 100) / 100;
+
+async function heavyMonth(db: SupabaseClient): Promise<string> {
+  const [{ data: batches, error: batchError }, { data: lines, error: lineError }] = await Promise.all([
+    db.from("rep_payout_batches").select("period"),
+    db.from("rep_payout_rows").select("period"),
+  ]);
+  if (batchError || lineError) throw new Error(`heavy month: ${(batchError ?? lineError)!.message}`);
+  const used = new Set([...(batches ?? []), ...(lines ?? [])].map((r) => r.period as string));
+  const now = new Date();
+  for (let back = 24; back >= 0; back -= 1) {
+    const index = now.getUTCFullYear() * 12 + now.getUTCMonth() - back;
+    const year = Math.floor(index / 12);
+    const period = `${year}-${String(index - year * 12 + 1).padStart(2, "0")}-01`;
+    if (!used.has(period)) return period;
+  }
+  throw new Error("no empty month in the import window for the heavy fixture");
+}
+
+async function heavyAdminSession(): Promise<SupabaseClient> {
+  const { apiUrl, publishableKey } = publicStackConfig();
+  const asAdmin = createClient(apiUrl, publishableKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { error } = await asAdmin.auth.signInWithPassword({ email: PERSONAS.admin.email, password: E2E_PASSWORD });
+  if (error) throw new Error(`heavy fixture sign-in: ${error.message}`);
+  return asAdmin;
+}
+
+/** Removes an earlier run of the heavy fixture: reopens its paid month, then its batches, lines and merchants. */
+export async function clearHeavyFixture(): Promise<void> {
+  const db = serviceClient();
+  const f = HEAVY_FIXTURE;
+  const { data: old } = await db.from("rep_payout_batches").select("period, processor").eq("file_name", f.paid.file);
+  const { data: closed } = await db.from("payout_period_closures").select("period, processor");
+  const paid = (old ?? []).filter((b) =>
+    (closed ?? []).some((c) => c.period === b.period && c.processor === b.processor));
+  if (paid.length > 0) {
+    const asAdmin = await heavyAdminSession();
+    for (const month of paid) {
+      const { error } = await asAdmin.rpc("reopen_payout_period", {
+        period_input: month.period,
+        processor_input: month.processor,
+        reason_input: "e2e cleanup: reopening the heavy fixture's own month",
+      });
+      if (error) throw new Error(`heavy reopen: ${error.message}`);
+    }
+  }
+  await clearBatchesNamed(db, f.open.file);
+  await clearBatchesNamed(db, f.paid.file, f.prefix);
+}
+
+export async function createHeavyFixture(): Promise<HeavyFixture> {
+  const db = serviceClient();
+  const f = HEAVY_FIXTURE;
+  await clearHeavyFixture();
+
+  const { data: reps, error: repsError } = await db
+    .from("profiles")
+    .select("id, email")
+    .in("email", [PERSONAS.admin.email, PERSONAS.agent.email, PERSONAS.agent2.email, PERSONAS.agent3.email]);
+  if (repsError || (reps ?? []).length !== 4) {
+    throw new Error(`heavy fixture reps: ${repsError?.message ?? "personas missing; run seedE2E() first"}`);
+  }
+  const idOf = (address: string) => reps!.find((rep) => rep.email === address)!.id as string;
+  const ids = {
+    admin: idOf(PERSONAS.admin.email),
+    agent: idOf(PERSONAS.agent.email),
+    agent2: idOf(PERSONAS.agent2.email),
+    agent3: idOf(PERSONAS.agent3.email),
+  };
+  const period = await heavyMonth(db);
+  const asAdmin = await heavyAdminSession();
+
+  type Staged = { agent: string; mid: string; dba: string; merchantId: number; volume: number; residual: number };
+  const add = async (list: Staged[], agent: string, tag: string, volume: number, residual: number) => {
+    const mid = `${f.prefix}-${tag}`;
+    const dba = `E2E Heavy ${tag}`;
+    const merchantId = await fixtureMerchant(db, agent, mid, dba);
+    list.push({ agent, mid, dba, merchantId, volume, residual });
+    return merchantId;
+  };
+
+  const open: Staged[] = [];
+  const overrideMerchants: number[] = [];
+  for (let i = 1; i <= f.overrides; i += 1) {
+    const clawback = i === f.overrides;
+    const tag = clawback ? "CLAWBACK" : `OVR-${String(i).padStart(3, "0")}`;
+    const merchantId = await add(
+      open, ids.agent, tag,
+      clawback ? 4000 : 10000 + i * 250,
+      clawback ? -42.17 : heavyResidual(i),
+    );
+    const { error } = await asAdmin.rpc("set_merchant_override", {
+      merchant_id_input: merchantId,
+      recipient_id_input: ids.agent3,
+      override_pct_input: f.pct,
+      effective_from_input: period,
+      funded_by_input: i % 2 === 1 ? "company" : "owner",
+    });
+    if (error) throw new Error(`heavy set_merchant_override ${tag}: ${error.message}`);
+    overrideMerchants.push(merchantId);
+  }
+
+  const sharedId = await add(open, ids.agent, "SHARED", 75000, 1234.56);
+  const { error: shareError } = await db.from("merchant_rep_shares").insert({
+    merchant_id: sharedId,
+    primary_agent_id: ids.agent,
+    secondary_agent_id: ids.agent2,
+    primary_rep_pct: 40,
+    secondary_rep_pct: 10,
+    effective_from: period,
+  });
+  if (shareError) throw new Error(`heavy share: ${shareError.message}`);
+  await add(open, ids.agent2, "A2-OWN", 20000, 321.09);
+  await add(open, ids.agent3, "A3-OWN", 9000, 77.77);
+
+  const paidLines: Staged[] = [];
+  await add(paidLines, ids.agent2, "PAID-1", 5000, 50.5);
+  await add(paidLines, ids.agent2, "PAID-2", 6000, 60.6);
+  await add(paidLines, ids.agent2, "PAID-3", 7000, 70.7);
+
+  const commit = async (processor: string, file: string, lines: Staged[]): Promise<number> => {
+    const { data: batch, error: batchError } = await db
+      .from("rep_payout_batches")
+      .insert({ imported_by: ids.admin, file_key: `e2e/${file}`, file_name: file, status: "review", processor, period })
+      .select("id")
+      .single();
+    if (batchError || !batch) throw new Error(`heavy batch: ${batchError?.message ?? "no row"}`);
+    const batchId = batch.id as number;
+    const { error: rowsError } = await db.from("rep_payout_import_rows").insert(
+      lines.map((line, index) => ({
+        batch_id: batchId,
+        period,
+        processor_raw: processor,
+        income_type_raw: "Residuals",
+        row_number: index + 2,
+        agent_id: line.agent,
+        mid_raw: line.mid,
+        merchant_name_raw: line.dba,
+        merchant_id: line.merchantId,
+        volume: line.volume,
+        residual_income: line.residual,
+      })),
+    );
+    if (rowsError) throw new Error(`heavy staging: ${rowsError.message}`);
+    const { error } = await asAdmin.rpc("commit_residual_import_v3", { batch_id_input: batchId, confirmed_input: [] });
+    if (error) throw new Error(`heavy commit ${processor}: ${error.message}`);
+    return batchId;
+  };
+
+  const openBatchId = await commit(f.open.processor, f.open.file, open);
+  const paidBatchId = await commit(f.paid.processor, f.paid.file, paidLines);
+
+  const monthName = new Date(`${period}T00:00:00Z`).toLocaleString("en-US", { month: "long", timeZone: "UTC" });
+  const { error: closeError } = await asAdmin.rpc("close_payout_period", {
+    period_input: period,
+    processor_input: f.paid.processor,
+    confirmation_input: `${f.paid.processor} ${monthName} ${period.slice(0, 4)}`,
+  });
+  if (closeError) throw new Error(`heavy close: ${closeError.message}`);
+
+  // One override's funding changes after its month was committed: the open
+  // month now needs a replace. Nothing on the ledger moves.
+  const { data: override, error: overrideError } = await db
+    .from("merchant_overrides").select("id").eq("merchant_id", overrideMerchants[1]).single();
+  if (overrideError || !override) throw new Error(`heavy override: ${overrideError?.message}`);
+  const { error: fundingError } = await asAdmin.rpc("set_merchant_override_funding", {
+    override_id_input: override.id,
+    funded_by_input: "company",
+    reason_input: "e2e heavy fixture: a funding change waiting on a replace",
+  });
+  if (fundingError) throw new Error(`heavy funding: ${fundingError.message}`);
+
+  return { period: period.slice(0, 7), ids, openBatchId, paidBatchId };
+}
