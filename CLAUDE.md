@@ -234,6 +234,8 @@ Everything below was moved verbatim out of this file; one line each.
 - `docs/claude/ui-text-audit.md` — every piece of helper/description text in the app, KEEP / SHORTEN / REMOVE with a reason (the 30 Nov 2026 UI cleanup).
 - `docs/claude/ui-cleanup-decisions.md` — the judgement calls of that cleanup and the payout month page redesign.
 - `docs/claude/ui-cleanup-progress.md` — resume file for that cleanup: parts, branches, done and next.
+- `docs/claude/perf-audit.md` — the 1 Dec 2026 performance audit: per-page round trips and timings before/after, the 1,000-row cap on the payouts index (wrong figures, unfixed), the per-row RLS helper calls with EXPLAIN ANALYZE and the proposed (unapplied) SQL, prefetching, bundles.
+- `docs/claude/perf-progress.md` — resume file for that audit, and how to rerun the measurements (`scripts/perf-seed-local.mjs`, `scripts/perf-measure.mjs`, `PERF_TRACE=1`).
 - `docs/claude/deploy-batch-1.md`, `docs/claude/deploy-residuals.md` — deploy plans, dev then prod, for Phases 1–5, then 6–14b and the real-data load: guards, pre-check, functions, checklists, failures.
 - `docs/claude/deploy-override-funding.md` — deploy plan for `20261116120000` (who pays an override) and the one-off that moves 91 overrides to company funding: pre-check, dev then prod, `export-report`, verification queries, the September reopen / replace / reconcile / mark-paid runbook.
 - `docs/design/residual-splits.md` — shared-account design memo.

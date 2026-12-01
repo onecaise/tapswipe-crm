@@ -3,9 +3,13 @@
 Branch `perf-audit`, from master at `1aa97d6`. The findings and figures are in
 `docs/claude/perf-audit.md`; this file only says what is done and what is next.
 
-Rules for this work (from the brief, 1 Dec 2026): no hosted commands, no push, no
-migration applied anywhere (proposed SQL lives in perf-audit.md only), no change
-to any figure, permission or data; measure first.
+Rules for this work (from the brief, 1 Dec 2026, and Owen's follow-up the same
+day): no hosted commands, no push, no migration applied anywhere (proposed SQL
+lives in perf-audit.md only), no change to any figure, permission or data; auth
+stays fully checked wherever data changes or admin pages load; measure first.
+Owen's priority order: (1) loading.tsx skeletons, (2) parallel reads and no
+repeated auth/profile reads, (3) payouts month, merchant tabs, dashboard first,
+(4) fewer sidebar prefetches, (5) the five biggest client bundles.
 
 ## How to measure
 
@@ -15,16 +19,29 @@ to any figure, permission or data; measure first.
    `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from
    `.env.development.local`, then `npx next build`.
 3. `PERF_TRACE=1 npx next start -p 3100 > server.log 2>&1` (same env).
-4. `node scripts/perf-measure.mjs server.log http://localhost:3100 5 out.json`.
+4. `node scripts/perf-measure.mjs server.log http://localhost:3100 7 out.json`.
+5. A master baseline for browser checks: a detached worktree with a
+   **robocopied** `node_modules` (Turbopack refuses a junction), same env, port
+   3200.
 
 ## Done
 
 - [x] Tooling: `instrumentation.ts` tracer (off unless `PERF_TRACE=1`),
       `scripts/perf-seed-local.mjs`, `scripts/perf-measure.mjs`.
-- [x] Baseline measured (before any fix).
+- [x] Baseline and after measured (perf-audit.md §3).
+- [x] 2a parallel reads: payouts month, dashboard, notes/tasks indexes, support
+      tickets, merchant Residuals and Activity tabs.
+- [x] Priority 1: `loading.tsx` for (app), dashboard, payouts month, merchant
+      tabs; measured against master (no first-paint change on prefetched links).
+- [x] Priority 4: sidebar view-prefetch limited to four links (27 → 14 requests).
+- [x] 2b auth review (no `getUser()` anywhere; HS256 question for Owen).
+- [x] 2e bundles, images, fonts.
+- [x] Step 3: EXPLAIN ANALYZE, proposed SQL (not applied).
+- [x] `tests/unit/perf-audit.test.ts`.
 
 ## Next
 
-- [ ] Fixes 2a (parallel reads), 2b (auth review), 2c, 2d, 2e.
-- [ ] EXPLAIN ANALYZE + proposed SQL (step 3).
-- [ ] After-measurement, test suites, full e2e, final report.
+- [ ] npm test, test:live, build, tsc, lint; e2e for touched pages; one full e2e.
+- [ ] Decisions for Owen: the 1,000-row cap on `/payouts` (perf-audit.md §5.1),
+      the RLS migration (§6), paging heavy lists (§5.2), pinning `pdx1` in
+      `vercel.json`, the hosted JWT signing algorithm (§4.4).
