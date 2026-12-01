@@ -21,9 +21,25 @@ export type MerchantTab = { label: string; href: string };
 export function MerchantTabs({ tabs }: { tabs: MerchantTab[] }) {
   const pathname = usePathname();
   const activeRef = useRef<HTMLAnchorElement>(null);
+  const handledPath = useRef<string | null>(null);
 
   useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    // Once per pathname, so React's dev-only second effect run does not count
+    // as a tab change.
+    if (handledPath.current === pathname) return;
+    const firstRun = handledPath.current === null;
+    handledPath.current = pathname;
+
+    const active = activeRef.current;
+    // On a phone the strip is visible and swipeable before this component has
+    // hydrated (it streams in with the merchant header; measured: hydrated
+    // ~570 ms after load on the dev server). If the user has already swiped it
+    // by then, leave it where they put it: scrolling back to the active tab here
+    // snapped the strip out from under their thumb, and made
+    // e2e/merchant-tabs.spec.ts's phone test flaky. A tab change after mount
+    // always scrolls the new active tab into view.
+    if (firstRun && (active?.closest("ul")?.scrollLeft ?? 0) > 0) return;
+    active?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [pathname]);
 
   return (
