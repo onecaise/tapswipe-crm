@@ -38,6 +38,15 @@ export type NavItem = {
   adminOnly?: boolean;
   /** Which count, if any, this item shows as a pill. */
   badge?: "openTickets";
+  /**
+   * Prefetched as soon as the sidebar is on screen. Every other item is
+   * prefetched only when the pointer rests on it (`prefetch={false}`, which in
+   * the App Router still prefetches on hover). The sidebar is on every page, so
+   * prefetching all of it on view cost about 20 requests per page load, each
+   * one through the proxy's session check (docs/claude/perf-audit.md). These
+   * are the pages reps open most; add one here if that changes.
+   */
+  prefetchOnView?: true;
 };
 
 export type NavGroup = {
@@ -51,10 +60,10 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       // The landing page (/ redirects here) had no row of its own: the only
       // way back was a "Back to dashboard" link on a few pages, or the URL.
-      { label: "Dashboard", href: "/dashboard", icon: LayoutDashboardIcon },
-      { label: "Leads", href: "/leads", icon: TargetIcon },
+      { label: "Dashboard", href: "/dashboard", icon: LayoutDashboardIcon, prefetchOnView: true },
+      { label: "Leads", href: "/leads", icon: TargetIcon, prefetchOnView: true },
       { label: "Ghost Sheets", href: "/ghost-sheets", icon: GhostIcon },
-      { label: "Merchants", href: "/merchants", icon: StoreIcon },
+      { label: "Merchants", href: "/merchants", icon: StoreIcon, prefetchOnView: true },
       // Not admin-only: publishing is admin work, reading is every rep's, and
       // the select policy on marketing_materials has no agent_id to scope by at
       // all. /marketing/manage is the admin half and needs no entry of its own
@@ -93,7 +102,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       // policy on rep_payout_rows is own-or-admin like every other list here.
       // The import pages live under /payouts/import and need no entry of their
       // own: isNavItemActive is a prefix match, so they keep this item lit.
-      { label: "Payouts", href: "/payouts", icon: BanknoteIcon },
+      { label: "Payouts", href: "/payouts", icon: BanknoteIcon, prefetchOnView: true },
     ],
   },
   {

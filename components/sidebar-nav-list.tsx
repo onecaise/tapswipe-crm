@@ -106,6 +106,7 @@ function NavRow({
   return (
     <Link
       href={item.href}
+      prefetch={item.prefetchOnView ? undefined : false}
       aria-current={active ? "page" : undefined}
       className={cn(
         shared,
