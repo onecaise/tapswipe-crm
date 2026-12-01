@@ -53,17 +53,24 @@ async function DashboardOverview({
   const isAdmin = profile.role === "admin";
   const params: BoardParams = parseBoardParams(await searchParams, isAdmin);
 
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .rpc("dashboard_counts", dashboardCountArgs(params.rep))
-    .maybeSingle();
-
+  // Siblings, so React renders them concurrently: the board's eight reads no
+  // longer wait for dashboard_counts() to come back first. Still one Suspense
+  // boundary, so the strip and the board appear together as before.
   return (
     <div className="flex flex-col gap-6">
-      <DashboardStrip counts={data as DashboardCounts | null} error={error?.message ?? null} />
+      <DashboardStripData rep={params.rep} />
       <LeadBoard params={params} isAdmin={isAdmin} />
     </div>
   );
+}
+
+async function DashboardStripData({ rep }: { rep: BoardParams["rep"] }) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .rpc("dashboard_counts", dashboardCountArgs(rep))
+    .maybeSingle();
+
+  return <DashboardStrip counts={data as DashboardCounts | null} error={error?.message ?? null} />;
 }
 
 function DashboardStrip({
