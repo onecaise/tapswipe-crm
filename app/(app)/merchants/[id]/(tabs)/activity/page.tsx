@@ -36,12 +36,15 @@ async function Activity({ params }: { params: Promise<{ id: string }> }) {
   const overrideIds = ((overrides.data ?? []) as { id: number }[]).map((o) => o.id);
 
   const reads = [
+    // row-cap: one merchant's audit rows
     supabase.from("audit_log").select(COLUMNS).eq("table_name", "merchants").eq("row_id", String(merchant.id)),
     shareIds.length === 0
       ? Promise.resolve({ data: [] })
+      // row-cap: the audit rows of one merchant's shares
       : supabase.from("audit_log").select(COLUMNS).eq("table_name", "merchant_rep_shares").in("row_id", shareIds.map(String)),
     overrideIds.length === 0
       ? Promise.resolve({ data: [] })
+      // row-cap: the audit rows of one merchant's overrides
       : supabase.from("audit_log").select(COLUMNS).eq("table_name", "merchant_overrides").in("row_id", overrideIds.map(String)),
   ];
   const results = await Promise.all(reads);

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllPages } from "@/lib/fetch-all";
 import { formatDate, formatPeriod } from "@/lib/format";
 import { loadProcessors } from "@/lib/processors";
 import { COMPANY_FUNDER } from "@/lib/overrides";
@@ -113,10 +114,17 @@ async function Reports({ searchParams }: { searchParams: Promise<SearchParams> }
     processor_input: filters.processor,
   };
 
+  // Both functions return one row per rep (or merchant) per month and their
+  // subtotals and grand total LAST, so PostgREST's silent 1,000-row cap would
+  // drop the totals first (docs/claude/row-cap-sweep.md). Paged; the page
+  // order is the function's own ORDER BY, which is total and which a
+  // plpgsql function's result keeps under LIMIT/OFFSET.
   let body: React.ReactNode;
   let hasRows = false;
   if (filters.report === "reps") {
-    const { data, error } = await supabase.rpc("rep_payout_summary", args);
+    const { data, error } = await fetchAllPages((from, to) =>
+      supabase.rpc("rep_payout_summary", args).range(from, to),
+    );
     if (error) return <p className="text-sm text-destructive">Could not load the report: {error.message}</p>;
     const rows = (data ?? []) as RepSummaryRow[];
     hasRows = rows.length > 0;
@@ -125,7 +133,9 @@ async function Reports({ searchParams }: { searchParams: Promise<SearchParams> }
       ? <EmptySelection range={range} scope={scope} />
       : <RepPayoutReport rows={rows} details={details} multiMonth={multiMonth} />;
   } else {
-    const { data, error } = await supabase.rpc("merchant_processor_summary", args);
+    const { data, error } = await fetchAllPages((from, to) =>
+      supabase.rpc("merchant_processor_summary", args).range(from, to),
+    );
     if (error) return <p className="text-sm text-destructive">Could not load the report: {error.message}</p>;
     const rows = (data ?? []) as MerchantSummaryRow[];
     hasRows = rows.length > 0;
@@ -195,14 +205,20 @@ async function loadOverrideDetail(
   filters: { from: string; to: string },
 ): Promise<Record<string, OverrideDetail[]>> {
   if (batchIds.length === 0) return {};
-  const { data: lineData } = await supabase
-    .from("rep_payout_rows")
-    .select("id, agent_id, period, mid, merchant_name, batch_id, override_id, override_role, override_amount, override_funded_by")
-    .eq("line_kind", "override")
-    .in("batch_id", batchIds)
-    .gte("period", filters.from)
-    .lte("period", filters.to)
-    .order("mid");
+  // Paged: about a hundred override lines a month pass 1,000 over a range of
+  // several months (docs/claude/row-cap-sweep.md).
+  const { data: lineData } = await fetchAllPages((from, to) =>
+    supabase
+      .from("rep_payout_rows")
+      .select("id, agent_id, period, mid, merchant_name, batch_id, override_id, override_role, override_amount, override_funded_by")
+      .eq("line_kind", "override")
+      .in("batch_id", batchIds)
+      .gte("period", filters.from)
+      .lte("period", filters.to)
+      .order("mid")
+      .order("id")
+      .range(from, to),
+  );
   type Line = {
     id: number; agent_id: string; period: string; mid: string; merchant_name: string | null;
     batch_id: number; override_id: number; override_role: "debit" | "credit"; override_amount: number | null;

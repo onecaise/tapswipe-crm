@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllPages } from "@/lib/fetch-all";
 
 export type MerchantOption = { id: number; dba: string };
 
@@ -16,9 +17,16 @@ export type MerchantOption = { id: number; dba: string };
  */
 export async function merchantOptions(): Promise<MerchantOption[]> {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("merchants")
-    .select("id, dba")
-    .order("dba");
+  // Every merchant, in pages: an admin's list passes PostgREST's silent
+  // 1,000-row cap, and the merchants past it would simply be missing from the
+  // dropdown (docs/claude/row-cap-sweep.md). id ends the order.
+  const { data } = await fetchAllPages((from, to) =>
+    supabase
+      .from("merchants")
+      .select("id, dba")
+      .order("dba")
+      .order("id")
+      .range(from, to),
+  );
   return (data ?? []) as MerchantOption[];
 }

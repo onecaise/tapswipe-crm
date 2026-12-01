@@ -26,6 +26,7 @@ export async function LeadBoard({ params, isAdmin }: { params: BoardParams; isAd
   const supabase = await createClient();
 
   const column = (stage: string) => {
+    // row-cap: ranged to one column page below
     let query = supabase.from("leads").select(BOARD_CARD_COLUMNS).eq("status", stage);
     if (params.rep !== null) query = query.eq("agent_id", params.rep);
     return query

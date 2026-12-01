@@ -225,6 +225,7 @@ export async function loadShareLedger(
   supabase: SupabaseClient,
   mid: string,
 ): Promise<{ latestCommitted: string | null; months: CorrectableMonth[] }> {
+  // row-cap: one MID's lines: a few a month
   const { data, error } = await supabase
     .from("rep_payout_rows")
     .select("period, agent_id, line_kind, share_role, rep_payout, adjusts_period")

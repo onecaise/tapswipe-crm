@@ -5,6 +5,7 @@ import { ArrowLeftIcon } from "lucide-react";
 
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllByIds, fetchAllPages } from "@/lib/fetch-all";
 import {
   EMPTY,
   formatDate,
@@ -93,11 +94,18 @@ async function BatchReview({
 
   const batch = batchData as PayoutBatch;
 
-  const { data: rowData, error: rowError } = await supabase
-    .from("rep_payout_import_rows")
-    .select(PAYOUT_IMPORT_ROW_COLUMNS)
-    .eq("batch_id", batchId)
-    .order("row_number", { ascending: true });
+  // Paged: one processor's file passes PostgREST's silent 1,000-row cap once
+  // it carries that many merchants, and a truncated read would hide refusals
+  // past the cut (docs/claude/row-cap-sweep.md).
+  const { data: rowData, error: rowError } = await fetchAllPages((from, to) =>
+    supabase
+      .from("rep_payout_import_rows")
+      .select(PAYOUT_IMPORT_ROW_COLUMNS)
+      .eq("batch_id", batchId)
+      .order("row_number", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
 
   if (rowError) {
     return (
@@ -129,10 +137,15 @@ async function BatchReview({
     { dba: string | null; processor: string | null }
   >();
   if (merchantIds.length > 0) {
-    const { data } = await supabase
-      .from("merchants")
-      .select("id, dba, processor")
-      .in("id", merchantIds);
+    // Chunked: a large file can warn on more merchants than one URL holds.
+    const { data } = await fetchAllByIds(merchantIds, (part, from, to) =>
+      supabase
+        .from("merchants")
+        .select("id, dba, processor")
+        .in("id", part)
+        .order("id")
+        .range(from, to),
+    );
     for (const merchant of (data ?? []) as {
       id: number;
       dba: string | null;

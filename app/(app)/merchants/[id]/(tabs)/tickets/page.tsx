@@ -27,6 +27,7 @@ async function Tickets({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { merchant } = await loadMerchantPage(id);
   const supabase = await createClient();
+  // row-cap: one merchant's tickets
   const { data, error } = await supabase
     .from("support_tickets")
     .select(SUPPORT_TICKET_LIST_COLUMNS)

@@ -36,6 +36,7 @@ async function Residuals({ params }: { params: Promise<{ id: string }> }) {
 
   // By the merchant's id, or its MID for lines matched before merchant_id was
   // recorded. MIDs are 6-20 letters or digits, so the filter text is safe.
+  // row-cap: one merchant's lines: a few a month
   let query = supabase.from("rep_payout_rows").select(PAYOUT_ROW_COLUMNS);
   query =
     merchant.mid && /^[A-Za-z0-9]{1,40}$/.test(merchant.mid)

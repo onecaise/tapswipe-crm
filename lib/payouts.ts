@@ -661,36 +661,44 @@ export function warningTotals(
 export type PeriodSummary = PayoutTotals & { period: string };
 
 /**
- * Groups rows into periods, newest first.
- *
- * Done here rather than with a Postgres aggregate because the periods list and the
- * period page read the same rows under the same policy, and a second aggregated
- * query would be a second thing to keep in step with the first. Row counts here are
- * per rep for a rep and company-wide for an admin, which is RLS doing the work
- * rather than a role branch in this file.
+ * One row of payout_period_summary() (20261201120000), as PostgREST returns it.
+ * Counts are bigint and the sums numeric, so either can arrive as a string.
  */
-export function summarizeByPeriod(
-  rows: readonly (Pick<
-    PayoutRow,
-    "volume" | "residual_income" | "rep_split_pct" | "rep_payout"
-  > &
-    Partial<Pick<PayoutRow, "line_kind">> & { period: string })[],
-): PeriodSummary[] {
-  const byPeriod = new Map<string, (typeof rows)[number][]>();
+export type PeriodSummaryRow = {
+  period: string;
+  rows: number | string;
+  adjustments: number | string;
+  overrides: number | string;
+  volume: number | string | null;
+  residual_income: number | string | null;
+  rep_payout: number | string | null;
+  unfilled: number | string;
+};
 
-  for (const row of rows) {
-    const existing = byPeriod.get(row.period);
-    if (existing) {
-      existing.push(row);
-    } else {
-      byPeriod.set(row.period, [row]);
-    }
-  }
-
-  return [...byPeriod.entries()]
-    // Descending by the stored YYYY-MM-DD, which sorts lexicographically for
-    // free — the reason the column is a date normalised to the first of the
-    // month rather than the label the file used.
-    .sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0))
-    .map(([period, group]) => ({ period, ...payoutTotals(group) }));
+/**
+ * The periods list's months, newest first, from payout_period_summary().
+ *
+ * Summed in Postgres, not here: the page used to read every ledger line and
+ * group them in summarizeByPeriod(), and PostgREST's 1,000-row cap cut that
+ * read short without an error (docs/claude/row-cap-sweep.md). The function
+ * applies payoutTotals()'s rules in SQL (tests/rls/payout-period-summary
+ * .test.ts holds the two to each other) under the same policy, so a rep's
+ * months are their own lines and an admin's the company's. Exact sums arrive;
+ * only the display rounding happens here.
+ */
+export function toPeriodSummaries(rows: readonly PeriodSummaryRow[]): PeriodSummary[] {
+  return rows
+    .map((row) => ({
+      period: row.period,
+      rows: Number(row.rows),
+      adjustments: Number(row.adjustments),
+      overrides: Number(row.overrides),
+      volume: round2(toNumber(row.volume)),
+      residualIncome: round2(toNumber(row.residual_income)),
+      repPayout: round2(toNumber(row.rep_payout)),
+      unfilled: Number(row.unfilled),
+    }))
+    // Descending by the stored YYYY-MM-DD, which sorts lexicographically. The
+    // function already orders them; this keeps the page right if it did not.
+    .sort((a, b) => (a.period < b.period ? 1 : a.period > b.period ? -1 : 0));
 }

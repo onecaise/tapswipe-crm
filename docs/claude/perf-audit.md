@@ -206,6 +206,11 @@ Counted per request, from the trace and the code:
 
 ### 5.1 The 1,000-row cap (wrong figures today)
 
+**Fixed on branch `row-cap-fix` (1 Dec 2026)**: option (b) for the index (`payout_period_summary()`,
+migration `20261201120000`, not applied to any hosted project), paging everywhere else, and a guard
+test. The full sweep, the before/after figures and what to check on prod:
+`docs/claude/row-cap-sweep.md`. The text below is the finding as it was written.
+
 PostgREST returns at most `max_rows` (1000, `supabase/config.toml`; the hosted
 default is the same) rows per request and says nothing when it truncates.
 

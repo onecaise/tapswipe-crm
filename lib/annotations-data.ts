@@ -38,6 +38,7 @@ export async function loadAnnotations(
   const supabase = await createClient();
 
   const [{ data: noteRows }, { data: taskRows }] = await Promise.all([
+    // row-cap: one record's notes
     supabase
       .from("notes")
       .select(NOTE_LIST_COLUMNS)
@@ -45,6 +46,7 @@ export async function loadAnnotations(
       .eq("owner_id", ownerId)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false }),
+    // row-cap: one record's tasks
     supabase
       .from("tasks")
       .select(TASK_LIST_COLUMNS)

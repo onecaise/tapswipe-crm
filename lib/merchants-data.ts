@@ -42,6 +42,7 @@ export async function loadMerchantPage(
 }> {
   const query = (page: number) => {
     const q = applyMerchantFilters(
+      // row-cap: ranged to one page below
       supabase.from("merchant_list").select(MERCHANT_LIST_COLUMNS, { count: "exact" }),
       params,
     );
@@ -115,6 +116,7 @@ export async function loadMerchantIds(
   limit: number,
 ): Promise<{ ids: number[]; total: number }> {
   const { data, count, error } = await applyMerchantFilters(
+    // row-cap: ranged to `limit` below
     supabase.from("merchant_list").select("id", { count: "exact" }),
     params,
   )

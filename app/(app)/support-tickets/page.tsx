@@ -4,6 +4,7 @@ import { PlusIcon } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllByIds, fetchAllPages } from "@/lib/fetch-all";
 import {
   DEFAULT_SUPPORT_TICKET_FILTER,
   SUPPORT_TICKET_FILTER_OPTIONS,
@@ -40,16 +41,19 @@ async function TicketsList({
 
   // Tier 1: RLS scopes the rows. No agent_id filter here on purpose —
   // duplicating the policy in application code is how the two drift apart.
-  let query = supabase
-    .from("support_tickets")
-    .select(SUPPORT_TICKET_LIST_COLUMNS)
-    .order("id", { ascending: false });
+  // Read in pages past PostgREST's silent 1,000-row cap
+  // (docs/claude/row-cap-sweep.md); id alone orders it totally.
+  const { data, error } = await fetchAllPages((from, to) => {
+    let query = supabase
+      .from("support_tickets")
+      .select(SUPPORT_TICKET_LIST_COLUMNS)
+      .order("id", { ascending: false });
 
-  if (filter !== "all") {
-    query = query.eq("status", filter);
-  }
-
-  const { data, error } = await query;
+    if (filter !== "all") {
+      query = query.eq("status", filter);
+    }
+    return query.range(from, to);
+  });
 
   if (error) {
     return (
@@ -85,8 +89,12 @@ async function TicketsList({
     isAdmin && tickets.length > 0
       ? supabase.from("profiles").select("id, full_name").in("id", agentIds)
       : null,
+    // Chunked: the merchants named by a long ticket list are too many ids for
+    // one URL.
     merchantIds.length > 0
-      ? supabase.from("merchants").select("id, dba").in("id", merchantIds)
+      ? fetchAllByIds(merchantIds, (part, from, to) =>
+          supabase.from("merchants").select("id, dba").in("id", part).order("id").range(from, to),
+        )
       : null,
   ]);
   const agentNames = new Map<string, string>(

@@ -5,6 +5,7 @@ import { ArrowLeftIcon } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllPages } from "@/lib/fetch-all";
 import {
   EMPTY,
   formatMoney,
@@ -136,15 +137,23 @@ async function PeriodLedger({
   // The processor-months strip needs only the period, so an admin's three
   // reads for it start now, beside the ledger, rather than after it.
   const statusesPromise = isAdmin ? loadProcessorStatuses(supabase, period) : null;
-  const { data, error } = await supabase
-    .from("rep_payout_rows")
-    .select(
-      isAdmin
-        ? `${PAYOUT_ROW_COLUMNS}, ${PAYOUT_SHARE_ADMIN_COLUMNS}`
-        : PAYOUT_ROW_COLUMNS,
-    )
-    .eq("period", period)
-    .order("mid", { ascending: true });
+
+  // Paged: one month passes PostgREST's 1,000-row cap once the company has
+  // that many merchant and override lines in it (docs/claude/row-cap-sweep.md).
+  // id ends the order so no line repeats or drops between pages.
+  const { data, error } = await fetchAllPages((from, to) =>
+    supabase
+      .from("rep_payout_rows")
+      .select(
+        isAdmin
+          ? `${PAYOUT_ROW_COLUMNS}, ${PAYOUT_SHARE_ADMIN_COLUMNS}`
+          : PAYOUT_ROW_COLUMNS,
+      )
+      .eq("period", period)
+      .order("mid", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
 
   if (error) {
     return (

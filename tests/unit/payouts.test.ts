@@ -25,7 +25,7 @@ import {
   previewFlagLabel,
   splitPayoutLines,
   reviewImportRows,
-  summarizeByPeriod,
+  toPeriodSummaries,
   warningLabel,
   warningQuestion,
   warningsConfirmed,
@@ -290,25 +290,27 @@ describe("payoutTotals", () => {
   });
 });
 
-describe("summarizeByPeriod", () => {
-  const row = (period: string, payout: number | null) => ({
+describe("toPeriodSummaries", () => {
+  // payout_period_summary() rows as PostgREST returns them: bigint counts and
+  // numeric sums may arrive as strings, and the sums are exact, unrounded.
+  const row = (period: string, repPayout: string | number | null) => ({
     period,
-    volume: 1000,
-    residual_income: payout === null ? null : 10,
-    rep_split_pct: payout === null ? null : 50,
-    rep_payout: payout,
+    rows: "2",
+    adjustments: 0,
+    overrides: "1",
+    volume: "1000.004",
+    residual_income: 10,
+    rep_payout: repPayout,
+    unfilled: "1",
   });
 
-  it("groups by period, newest first", () => {
-    const periods = summarizeByPeriod([
-      row("2026-06-01", 5.00),
-      row("2026-07-01", 6.00),
-      row("2026-05-01", 4.00),
+  it("orders by period, newest first", () => {
+    const periods = toPeriodSummaries([
+      row("2026-06-01", "5.00"),
+      row("2026-07-01", "6.00"),
+      row("2026-05-01", "4.00"),
     ]);
-
-    // Descending on the stored YYYY-MM-DD, which sorts lexicographically — the
-    // reason the column is a normalised date rather than whatever label the file
-    // used ("Jul-26" would sort before "Jun-26").
+    // Descending on the stored YYYY-MM-DD, which sorts lexicographically.
     expect(periods.map((p) => p.period)).toEqual([
       "2026-07-01",
       "2026-06-01",
@@ -316,32 +318,25 @@ describe("summarizeByPeriod", () => {
     ]);
   });
 
-  it("totals within each period independently", () => {
-    const periods = summarizeByPeriod([
-      row("2026-07-01", 6.00),
-      row("2026-07-01", 4.00),
-      row("2026-06-01", 1.00),
-    ]);
-
-    expect(periods[0]).toMatchObject({
+  it("turns counts and sums into numbers, rounding the sums at the cent", () => {
+    expect(toPeriodSummaries([row("2026-07-01", "123456.786")])[0]).toEqual({
       period: "2026-07-01",
       rows: 2,
-      repPayout: 10,
+      adjustments: 0,
+      overrides: 1,
+      volume: 1000,
+      residualIncome: 10,
+      repPayout: 123456.79,
+      unfilled: 1,
     });
-    expect(periods[1]).toMatchObject({ period: "2026-06-01", rows: 1 });
   });
 
-  it("carries the unfilled count per period", () => {
-    const periods = summarizeByPeriod([
-      row("2026-07-01", 6.00),
-      row("2026-07-01", null),
-    ]);
-
-    expect(periods[0].unfilled).toBe(1);
+  it("reads a null sum as zero rather than NaN", () => {
+    expect(toPeriodSummaries([row("2026-07-01", null)])[0].repPayout).toBe(0);
   });
 
   it("returns nothing for no rows", () => {
-    expect(summarizeByPeriod([])).toEqual([]);
+    expect(toPeriodSummaries([])).toEqual([]);
   });
 });
 
@@ -700,17 +695,6 @@ describe("adjustment lines (phase 5)", () => {
     const { imports, adjustments } = splitPayoutLines(rows);
     expect(imports.map((r) => r.id)).toEqual([1, 3]);
     expect(adjustments.map((r) => r.id)).toEqual([2, 4]);
-  });
-
-  it("summarizeByPeriod carries the adjustment count per period", () => {
-    const periods = summarizeByPeriod([
-      { period: "2026-08-01", ...adjustmentLine(5) },
-      { period: "2026-07-01", ...importLine() },
-    ]);
-    expect(periods.map((p) => [p.period, p.rows, p.adjustments, p.repPayout])).toEqual([
-      ["2026-08-01", 0, 1, 5],
-      ["2026-07-01", 1, 0, 50],
-    ]);
   });
 
   it("reads the line kind and the adjustment columns on every payout read", () => {

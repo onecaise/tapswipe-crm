@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllByIds, fetchAllPages } from "@/lib/fetch-all";
 import {
   COMPATIBILITY_COLUMNS,
   PRODUCT_COLUMNS,
@@ -96,14 +97,21 @@ async function loadLines(
   supabase: SupabaseServerClient,
   quoteIds: number[],
 ): Promise<Record<number, QuoteLineItem[]>> {
-  // Skipped when empty: `.in()` with no ids can only return nothing.
+  // Skipped when empty: `.in()` with no ids can only return nothing. Chunked
+  // and paged: the proposals list asks for every current version's lines,
+  // which pass PostgREST's silent 1,000-row cap long before the quotes do
+  // (docs/claude/row-cap-sweep.md). A quote's lines all sit in one chunk, so
+  // their order survives.
   const { data } = quoteIds.length
-    ? await supabase
-        .from("quote_line_items")
-        .select(QUOTE_LINE_COLUMNS)
-        .in("quote_id", quoteIds)
-        .order("sort_order", { ascending: true })
-        .order("id", { ascending: true })
+    ? await fetchAllByIds(quoteIds, (part, from, to) =>
+        supabase
+          .from("quote_line_items")
+          .select(QUOTE_LINE_COLUMNS)
+          .in("quote_id", part)
+          .order("sort_order", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      )
     : { data: [] };
 
   const byQuote: Record<number, QuoteLineItem[]> = {};
@@ -140,12 +148,17 @@ export async function loadProposalList(
   agentId: string | null,
 ): Promise<ProposalSummary[]> {
   const supabase = await createClient();
-  let query = supabase
-    .from("quotes")
-    .select(QUOTE_COLUMNS)
-    .order("created_at", { ascending: false });
-  if (agentId !== null) query = query.eq("agent_id", agentId);
-  const { data } = await query;
+  // Every version of every proposal, in pages past the 1,000-row cap; id
+  // ends the order so it is total.
+  const { data } = await fetchAllPages((from, to) => {
+    let query = supabase
+      .from("quotes")
+      .select(QUOTE_COLUMNS)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false });
+    if (agentId !== null) query = query.eq("agent_id", agentId);
+    return query.range(from, to);
+  });
   return summarize(supabase, (data ?? []) as Quote[]);
 }
 
@@ -155,6 +168,7 @@ export async function loadRecordProposals(
   ownerId: number,
 ): Promise<ProposalSummary[]> {
   const supabase = await createClient();
+  // row-cap: one lead's or merchant's proposals
   const { data } = await supabase
     .from("quotes")
     .select(QUOTE_COLUMNS)
@@ -177,6 +191,7 @@ export async function loadProposalGroup(quoteGroupId: string): Promise<{
 } | null> {
   if (!isUuid(quoteGroupId)) return null;
   const supabase = await createClient();
+  // row-cap: one proposal's versions
   const { data } = await supabase
     .from("quotes")
     .select(QUOTE_COLUMNS)

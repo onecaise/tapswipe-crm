@@ -185,6 +185,7 @@ export async function loadOverrideMonths(
   const months = new Map<number, OverrideMonth[]>();
   if (overrides.length === 0) return months;
   const [{ data: lineData, error }, { data: paidData, error: paidError }] = await Promise.all([
+    // row-cap: one merchant's overrides' credit lines: one per month and processor
     supabase
       .from("rep_payout_rows")
       .select("override_id, processor, period, override_funded_by")

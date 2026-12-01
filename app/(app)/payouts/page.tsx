@@ -5,7 +5,7 @@ import { UploadIcon } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatMoney, formatPeriod, periodParam } from "@/lib/format";
-import { payoutMonthLabel, summarizeByPeriod, type PayoutRow } from "@/lib/payouts";
+import { payoutMonthLabel, toPeriodSummaries, type PeriodSummaryRow } from "@/lib/payouts";
 import { PageHeader } from "@/components/page-header";
 import { PageShell } from "@/components/page-shell";
 import { PayoutAdjustmentForm } from "@/components/payout-adjustment-form";
@@ -35,26 +35,17 @@ import {
  * enforces its own boundary with requireAdmin().
  */
 
-type PeriodRow = Pick<
-  PayoutRow,
-  | "period"
-  | "volume"
-  | "residual_income"
-  | "rep_split_pct"
-  | "rep_payout"
-  | "line_kind"
->;
-
 async function PayoutPeriods() {
   const profile = await requireUser();
   const supabase = await createClient();
 
-  // No agent_id filter, deliberately — adding one would duplicate the policy in
-  // application code, where it could drift out of sync with it.
-  const { data, error } = await supabase
-    .from("rep_payout_rows")
-    .select("period, volume, residual_income, rep_split_pct, rep_payout, line_kind")
-    .order("period", { ascending: false });
+  // One row per month, summed in Postgres (20261201120000). It used to read
+  // every ledger line and sum them here, which PostgREST cut off at 1,000 rows
+  // without an error (docs/claude/row-cap-sweep.md). The function is invoker
+  // and takes no agent: the rep_payout_rows policy decides whose lines are
+  // summed, as it decided whose lines were read.
+  // row-cap: one row per month
+  const { data, error } = await supabase.rpc("payout_period_summary");
 
   if (error) {
     return (
@@ -64,7 +55,7 @@ async function PayoutPeriods() {
     );
   }
 
-  const periods = summarizeByPeriod((data ?? []) as PeriodRow[]);
+  const periods = toPeriodSummaries((data ?? []) as PeriodSummaryRow[]);
   const isAdmin = profile.role === "admin";
 
   if (periods.length === 0) {

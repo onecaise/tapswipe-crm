@@ -228,6 +228,7 @@ export function LeadBoardClient({
 
   const showMore = async (stage: LeadStatus) => {
     setLoadingMore(stage);
+    // row-cap: ranged to one column page below
     let query = createClient()
       .from("leads")
       .select(BOARD_CARD_COLUMNS)

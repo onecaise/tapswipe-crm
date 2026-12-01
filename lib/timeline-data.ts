@@ -86,6 +86,7 @@ export async function loadLeadTimelineExtras(input: {
   const supabase = await createClient();
 
   const [leadAudit, quoteAudit, preAppAudit] = await Promise.all([
+    // row-cap: one lead's audit rows
     supabase
       .from("audit_log")
       .select(AUDIT_COLUMNS)
@@ -98,6 +99,7 @@ export async function loadLeadTimelineExtras(input: {
     // is a request that can only return nothing.
     input.quoteIds.length === 0
       ? Promise.resolve({ data: [] })
+      // row-cap: the audit rows of one lead's quotes
       : supabase
           .from("audit_log")
           .select(AUDIT_COLUMNS)
@@ -108,6 +110,7 @@ export async function loadLeadTimelineExtras(input: {
 
     input.preAppId === null
       ? Promise.resolve({ data: [] })
+      // row-cap: one pre-app's audit rows
       : supabase
           .from("audit_log")
           .select(AUDIT_COLUMNS)

@@ -5,6 +5,7 @@ import { ArrowLeftIcon } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllPages } from "@/lib/fetch-all";
 import {
   EMPTY,
   formatMoney,
@@ -64,12 +65,18 @@ async function Summary({
   // PAYOUT_ROW_COLUMNS only, for admins too: a statement is the REP's
   // document, and it prints the rep's own share and the partner's name --
   // never the partner's share or payout -- whoever is printing it.
-  const { data, error } = await supabase
-    .from("rep_payout_rows")
-    .select(PAYOUT_ROW_COLUMNS)
-    .eq("period", period)
-    .eq("agent_id", agentId)
-    .order("mid", { ascending: true });
+  // Paged past PostgREST's 1,000-row cap (docs/claude/row-cap-sweep.md): a
+  // large book plus its override lines can pass it in one month.
+  const { data, error } = await fetchAllPages((from, to) =>
+    supabase
+      .from("rep_payout_rows")
+      .select(PAYOUT_ROW_COLUMNS)
+      .eq("period", period)
+      .eq("agent_id", agentId)
+      .order("mid", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
 
   if (error) {
     return (

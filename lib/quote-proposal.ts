@@ -113,6 +113,7 @@ export async function loadProposal(
   // Every version of the group, because "version 2 of 3" cannot be said from
   // one row — and the whole group is what tells a reader whether the sheet in
   // their hand is the current offer.
+  // row-cap: one proposal's versions
   const { data: quoteRows, error } = await supabase
     .from("quotes")
     .select(QUOTE_COLUMNS)
@@ -140,6 +141,7 @@ export async function loadProposal(
     quote = found;
   }
 
+  // row-cap: one quote's lines
   const { data: lineRows } = await supabase
     .from("quote_line_items")
     .select(QUOTE_LINE_COLUMNS)

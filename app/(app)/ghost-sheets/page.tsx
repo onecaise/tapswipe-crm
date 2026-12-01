@@ -4,6 +4,7 @@ import { PlusIcon } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllPages } from "@/lib/fetch-all";
 import {
   GHOST_SHEET_FILTER_OPTIONS,
   GHOST_SHEET_LIST_COLUMNS,
@@ -32,21 +33,24 @@ async function GhostSheetsList({
   const supabase = await createClient();
 
   // Tier 1: RLS scopes the rows; no agent_id filter in application code.
-  let query = supabase
-    .from("ghost_sheets")
-    .select(GHOST_SHEET_LIST_COLUMNS)
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false });
+  // Read in pages past PostgREST's silent 1,000-row cap
+  // (docs/claude/row-cap-sweep.md).
+  const { data, error } = await fetchAllPages((from, to) => {
+    let query = supabase
+      .from("ghost_sheets")
+      .select(GHOST_SHEET_LIST_COLUMNS)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false });
 
-  // lead_id, not status: it's the column conversion actually writes, so it
-  // can't drift from reality the way an unconstrained status string could.
-  if (filter === "open") {
-    query = query.is("lead_id", null);
-  } else if (filter === "converted") {
-    query = query.not("lead_id", "is", null);
-  }
-
-  const { data, error } = await query;
+    // lead_id, not status: it's the column conversion actually writes, so it
+    // can't drift from reality the way an unconstrained status string could.
+    if (filter === "open") {
+      query = query.is("lead_id", null);
+    } else if (filter === "converted") {
+      query = query.not("lead_id", "is", null);
+    }
+    return query.range(from, to);
+  });
 
   if (error) {
     return (

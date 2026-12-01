@@ -4,6 +4,7 @@ import { PlusIcon } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllPages } from "@/lib/fetch-all";
 import {
   LEAD_FOLLOWUP_FILTER_OPTIONS,
   LEAD_LIST_COLUMNS,
@@ -46,38 +47,46 @@ async function LeadsList({
 
   // Tier 1: RLS scopes the rows. No agent_id filter here on purpose —
   // duplicating the policy in application code is how the two drift apart.
-  let query = supabase
-    .from("leads")
-    .select(LEAD_LIST_COLUMNS)
-    // nullsFirst: false keeps undated leads at the end of the unfiltered list,
-    // where they don't push scheduled follow-ups out of view.
-    .order("next_followup_date", { ascending: true, nullsFirst: false })
-    .order("id", { ascending: false });
+  //
+  // Built afresh per page and read in pages: an admin's company-wide list
+  // passes PostgREST's 1,000-row cap, which truncates without an error
+  // (docs/claude/row-cap-sweep.md). id ends the order, so it is total.
+  const leadsPage = (from: number, to: number) => {
+    // row-cap: paged by fetchAllPages(leadsPage) below
+    let query = supabase
+      .from("leads")
+      .select(LEAD_LIST_COLUMNS)
+      // nullsFirst: false keeps undated leads at the end of the unfiltered list,
+      // where they don't push scheduled follow-ups out of view.
+      .order("next_followup_date", { ascending: true, nullsFirst: false })
+      .order("id", { ascending: false });
 
-  if (status !== "all") {
-    query = query.eq("status", status);
-  }
+    if (status !== "all") {
+      query = query.eq("status", status);
+    }
 
-  switch (followup) {
-    case "overdue":
-      query = query.lt("next_followup_date", PG_TODAY);
-      break;
-    case "today":
-      query = query.eq("next_followup_date", PG_TODAY);
-      break;
-    case "next7":
-      query = query
-        .gte("next_followup_date", PG_TODAY)
-        .lte("next_followup_date", nextWeekBound());
-      break;
-    case "unscheduled":
-      query = query.is("next_followup_date", null);
-      break;
-    case "all":
-      break;
-  }
+    switch (followup) {
+      case "overdue":
+        query = query.lt("next_followup_date", PG_TODAY);
+        break;
+      case "today":
+        query = query.eq("next_followup_date", PG_TODAY);
+        break;
+      case "next7":
+        query = query
+          .gte("next_followup_date", PG_TODAY)
+          .lte("next_followup_date", nextWeekBound());
+        break;
+      case "unscheduled":
+        query = query.is("next_followup_date", null);
+        break;
+      case "all":
+        break;
+    }
+    return query.range(from, to);
+  };
 
-  const { data, error } = await query;
+  const { data, error } = await fetchAllPages(leadsPage);
 
   if (error) {
     return (

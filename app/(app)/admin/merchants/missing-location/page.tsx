@@ -4,6 +4,7 @@ import { ArrowLeftIcon } from "lucide-react";
 
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllPages } from "@/lib/fetch-all";
 import {
   MISSING_LOCATION_FILTER,
   type Merchant,
@@ -35,12 +36,18 @@ async function MissingLocationList() {
   await requireAdmin();
   const supabase = await createClient();
 
-  const { data, error } = await supabase
-    .from("merchants")
-    .select("id, agent_id, dba, legal_business_name, status")
-    .or(MISSING_LOCATION_FILTER)
-    .order("dba", { ascending: true })
-    .order("id", { ascending: true });
+  // Paged: imported merchants may arrive without a location (the import's
+  // exemption), so this list can pass PostgREST's silent 1,000-row cap
+  // (docs/claude/row-cap-sweep.md).
+  const { data, error } = await fetchAllPages((from, to) =>
+    supabase
+      .from("merchants")
+      .select("id, agent_id, dba, legal_business_name, status")
+      .or(MISSING_LOCATION_FILTER)
+      .order("dba", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
 
   if (error) {
     return (

@@ -4,6 +4,7 @@ import { PlusIcon, PrinterIcon } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllPages } from "@/lib/fetch-all";
 import {
   PRE_APP_FILTER_OPTIONS,
   PRE_APP_LIST_COLUMNS,
@@ -43,18 +44,20 @@ async function PreAppsList({
 
   // Tier 1: RLS scopes this to the caller's own rows, or everything for an
   // admin. No agent_id filter here on purpose — duplicating the policy in
-  // application code is how the two drift apart.
-  let query = supabase
-    .from("pre_apps")
-    .select(PRE_APP_LIST_COLUMNS)
-    .order("updated_at", { ascending: false })
-    .order("id", { ascending: false });
+  // application code is how the two drift apart. Read in pages past
+  // PostgREST's silent 1,000-row cap (docs/claude/row-cap-sweep.md).
+  const { data, error } = await fetchAllPages((from, to) => {
+    let query = supabase
+      .from("pre_apps")
+      .select(PRE_APP_LIST_COLUMNS)
+      .order("updated_at", { ascending: false })
+      .order("id", { ascending: false });
 
-  if (filter !== "all") {
-    query = query.eq("status", filter);
-  }
-
-  const { data, error } = await query;
+    if (filter !== "all") {
+      query = query.eq("status", filter);
+    }
+    return query.range(from, to);
+  });
 
   if (error) {
     return (

@@ -49,6 +49,7 @@ export async function loadTicketReplies(
 ): Promise<{ replies: ReplyWithAuthor[]; error: string | null }> {
   const supabase = await createClient();
 
+  // row-cap: one ticket's replies
   const { data, error } = await supabase
     .from("support_ticket_replies")
     .select(REPLY_LIST_COLUMNS)

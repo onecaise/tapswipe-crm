@@ -86,6 +86,7 @@ async function BatchReview({
 
   const batch = batchData as UserImportBatch;
 
+  // row-cap: one batch's rows; a user import is at most 200 (MAX_IMPORT_ROWS)
   const { data: rowData, error: rowError } = await supabase
     .from("user_import_rows")
     .select(USER_IMPORT_ROW_COLUMNS)

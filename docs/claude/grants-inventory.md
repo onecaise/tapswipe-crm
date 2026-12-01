@@ -74,6 +74,7 @@ function's own test.
 | `set_merchants_processor(int[], text, text, jsonb, boolean)` | `20261125150000_set_merchants_processor.sql` | definer | `is_admin()` first (PT403) | `tests/rls/merchant-bulk.test.ts` |
 | `lead_board_counts(uuid)` | `20261125170000_lead_board_counts.sql` | **invoker** | the caller's `leads` policy | `tests/rls/lead-board.test.ts` |
 | `move_lead_to_lost(int, text, text)` | `20261125180000_move_lead_to_lost.sql` | **invoker** | the caller's `leads` and `notes` policies | `tests/rls/move-lead-to-lost.test.ts`, `tests/live/lead-board.test.ts` |
+| `payout_period_summary()` | `20261201120000_payout_period_summary.sql` (**not applied anywhere yet**) | **invoker**, read-only (`stable`, `sql`) | the caller's `rep_payout_rows` policy | `tests/rls/payout-period-summary.test.ts`, `tests/live/payout-period-summary.test.ts` |
 
 ## Does any table rely on an automatic grant?
 

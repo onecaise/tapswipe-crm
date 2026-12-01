@@ -702,6 +702,9 @@ describe("grant surface after all migrations", () => {
       // invoker, so RLS is their authorization -- still no anon EXECUTE.
       "public.lead_board_counts(uuid)",
       "public.move_lead_to_lost(int, text, text)",
+      // The payouts index's month totals (20261201120000): invoker, read-only,
+      // the ledger policy is its authorization -- still no anon EXECUTE.
+      "public.payout_period_summary()",
     ]) {
       expect(
         await canExecute(db, "anon", signature),
