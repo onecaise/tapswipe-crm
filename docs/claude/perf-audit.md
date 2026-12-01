@@ -149,6 +149,15 @@ Status codes do not change: every not-found route already answered 200 with the
 not-found UI before this branch (PPR streams it inside a Suspense boundary), and
 still does.
 
+**A side effect caught by e2e, and fixed.** `MerchantTabs` scrolled the
+active tab into view when it mounted. On a phone the strip is swipeable before
+it hydrates, so a quick swipe was undone when hydration landed (measured on the
+dev server: the effect fired ~570 ms after `load`, after the swipe).
+`e2e/merchant-tabs.spec.ts`'s phone test caught it: 1 failure in 14 on master,
+2–5 in 8 on this branch, whose skeletons shift hydration a little later. The
+first run now leaves an already-swiped strip alone, keyed on the pathname so
+React's dev-only double effect does not count as a tab change; 12/12 after.
+
 ### 4.3 Sidebar prefetching (priority 4)
 
 `lib/nav.ts` marks four items `prefetchOnView` (Dashboard, Leads, Merchants,

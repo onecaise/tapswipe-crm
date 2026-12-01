@@ -49,6 +49,12 @@ function bodyRows(page: Page) {
  * the second cell for every persona.
  */
 async function mids(page: Page): Promise<string[]> {
+  // allInnerTexts() does not wait, and straight after a goto or reload the table
+  // may still be streaming in: an empty header list read as "no MID column"
+  // (4 of 8 runs on master, 1 Dec 2026). Wait for the header first.
+  await expect(
+    page.getByRole("table").getByRole("columnheader").filter({ hasText: /^\s*MID\s*$/ }),
+  ).toBeVisible();
   const headers = await page.getByRole("table").getByRole("columnheader").allInnerTexts();
   const index = headers.findIndex((text) => text.trim() === "MID");
   expect(index, "the MID header").toBeGreaterThanOrEqual(0);

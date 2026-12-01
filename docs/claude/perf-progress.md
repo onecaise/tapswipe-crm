@@ -39,9 +39,19 @@ repeated auth/profile reads, (3) payouts month, merchant tabs, dashboard first,
 - [x] Step 3: EXPLAIN ANALYZE, proposed SQL (not applied).
 - [x] `tests/unit/perf-audit.test.ts`.
 
+- [x] `npm test` 3,282/3,282 (141 files); `test:live` 396/396 (29 files, with
+      `functions serve` up; a first run lost the serve to a Docker name clash
+      mid-run); production build, tsc, lint clean; targeted e2e 201/201 over 16
+      specs; full e2e 486/487, the one failure the merchant-tabs phone race,
+      fixed (`components/merchant-tabs.tsx`) and 12/12 on repeat. Final full
+      e2e after that fix: 486/487; the one failure was `merchants-list.spec.ts`
+      "keeps sort, size and page across a reload", which fails 4 in 8 on
+      master too (a non-waiting `allInnerTexts()` after reload); the spec now
+      waits for the MID header: 10/10, whole spec green.
+- [x] Perf seed torn down (local DB back to 243 merchants, 334 ledger lines).
+
 ## Next
 
-- [ ] npm test, test:live, build, tsc, lint; e2e for touched pages; one full e2e.
 - [ ] Decisions for Owen: the 1,000-row cap on `/payouts` (perf-audit.md §5.1),
       the RLS migration (§6), paging heavy lists (§5.2), pinning `pdx1` in
       `vercel.json`, the hosted JWT signing algorithm (§4.4).
