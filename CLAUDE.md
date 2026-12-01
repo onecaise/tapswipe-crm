@@ -127,10 +127,10 @@ npm run build          # next build (also type-checks)
 npm run lint           # eslint .
 npx tsc --noEmit       # type-check only
 
-npm test               # hermetic suite — PGlite + pure logic, no Docker (3274 tests, 140 files — every file must load)
-npm run test:live      # local stack over HTTP — needs `supabase start` + `functions serve` (396 tests)
+npm test               # hermetic suite — PGlite + pure logic, no Docker (3300 tests, 144 files — every file must load)
+npm run test:live      # local stack over HTTP — needs `supabase start` + `functions serve` (403 tests)
 npm run test:deployed  # read-only assertions about the DEPLOYED projects (29 tests)
-npm run test:e2e       # Playwright, real browser against the app on the local stack (487 tests, 6 of them setup; last full run 30 Nov 2026, after the UI cleanup: 485 passed, 2 failed — Manage Users at 1024 on fresh fixture data, and the reset-email spec after a `db reset` left local Auth on its default template; both pass alone, the second after `supabase stop`/`start`)
+npm run test:e2e       # Playwright, real browser against the app on the local stack (490 tests, 6 of them setup; last full run 1 Dec 2026 on `row-cap-fix`: 490 passed, 23.4 min)
 npm run test:e2e:ui    # the same, in Playwright's watch/inspect UI
 
 npx supabase start                       # local stack (API :54321, DB :54322, Studio :54323, mail :54324)
