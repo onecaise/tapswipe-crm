@@ -20,12 +20,17 @@ const COLUMNS = "id, actor_id, action, table_name, row_id, detail, created_at";
 
 async function Activity({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { merchant } = await loadAdminMerchantPage(id);
   const supabase = await createClient();
 
-  const [shares, overrides] = await Promise.all([
-    supabase.from("merchant_rep_shares").select("id").eq("merchant_id", merchant.id),
-    supabase.from("merchant_overrides").select("id").eq("merchant_id", merchant.id),
+  // The share and override ids need only the id in the URL, so they are read
+  // beside the merchant rather than after it. loadAdminMerchantPage() still
+  // decides (a 404 for a bad id, a rep, or a merchant RLS hides) before anything
+  // renders, and both tables are admin-SELECT, so a rep's reads return nothing.
+  const merchantId = Number(id);
+  const [{ merchant }, shares, overrides] = await Promise.all([
+    loadAdminMerchantPage(id),
+    supabase.from("merchant_rep_shares").select("id").eq("merchant_id", merchantId),
+    supabase.from("merchant_overrides").select("id").eq("merchant_id", merchantId),
   ]);
   const shareIds = ((shares.data ?? []) as { id: number }[]).map((s) => s.id);
   const overrideIds = ((overrides.data ?? []) as { id: number }[]).map((o) => o.id);

@@ -50,19 +50,23 @@ async function Residuals({ params }: { params: Promise<{ id: string }> }) {
   }
   const rows = (data ?? []) as PayoutRow[];
 
-  const views = await loadOverrideViews(supabase, isAdmin, overrideIdsOf(rows));
-  let names = new Map<string, string>();
+  // The override names, and an admin's rep names and paid months, each need
+  // only the rows, so all three reads run together.
+  const adminReads = isAdmin && rows.length > 0;
+  const periods = [...new Set(rows.map((r) => r.period))];
+  const [views, people, closures] = await Promise.all([
+    loadOverrideViews(supabase, isAdmin, overrideIdsOf(rows)),
+    adminReads
+      ? resolveProfileNames(supabase, [...new Set(rows.map((r) => r.agent_id))])
+      : new Map<string, string>(),
+    adminReads
+      ? supabase.from("payout_period_closures").select("period, processor, closed_at").in("period", periods)
+      : null,
+  ]);
+  const names = people;
   const paidAt = new Map<string, string>();
-  if (isAdmin && rows.length > 0) {
-    const periods = [...new Set(rows.map((r) => r.period))];
-    const [people, closures] = await Promise.all([
-      resolveProfileNames(supabase, [...new Set(rows.map((r) => r.agent_id))]),
-      supabase.from("payout_period_closures").select("period, processor, closed_at").in("period", periods),
-    ]);
-    names = people;
-    for (const c of (closures.data ?? []) as { period: string; processor: string; closed_at: string }[]) {
-      paidAt.set(`${c.processor}|${c.period}`, c.closed_at);
-    }
+  for (const c of (closures?.data ?? []) as { period: string; processor: string; closed_at: string }[]) {
+    paidAt.set(`${c.processor}|${c.period}`, c.closed_at);
   }
 
   const lines: Line[] = rows.map((row) => ({

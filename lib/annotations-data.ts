@@ -248,16 +248,18 @@ export async function loadNoteIndex(): Promise<
 
   const all = (data ?? []) as Note[];
   const notes = all.slice(0, ANNOTATION_INDEX_LIMIT);
-  const authors = await resolveAuthors(supabase, notes);
+  // Author names and owner labels each need only the rows, so the two
+  // lookups run together rather than one after the other.
+  const [authors, withOwners] = await Promise.all([
+    resolveAuthors(supabase, notes),
+    attachOwners(supabase, notes),
+  ]);
 
   return {
-    rows: await attachOwners(
-      supabase,
-      notes.map((note) => ({
-        ...note,
-        author_name: authors.get(note.agent_id) ?? null,
-      })),
-    ),
+    rows: withOwners.map((note) => ({
+      ...note,
+      author_name: authors.get(note.agent_id) ?? null,
+    })),
     truncated: all.length > ANNOTATION_INDEX_LIMIT,
     error: null,
   };
@@ -336,16 +338,18 @@ export async function loadTaskIndex(
 
   const all = (data ?? []) as Task[];
   const tasks = all.slice(0, limit);
-  const authors = await resolveAuthors(supabase, tasks);
+  // Author names and owner labels each need only the rows, so the two
+  // lookups run together rather than one after the other.
+  const [authors, withOwners] = await Promise.all([
+    resolveAuthors(supabase, tasks),
+    attachOwners(supabase, tasks),
+  ]);
 
   return {
-    rows: await attachOwners(
-      supabase,
-      tasks.map((task) => ({
-        ...task,
-        author_name: authors.get(task.agent_id) ?? null,
-      })),
-    ),
+    rows: withOwners.map((task) => ({
+      ...task,
+      author_name: authors.get(task.agent_id) ?? null,
+    })),
     truncated: all.length > limit,
     error: null,
   };

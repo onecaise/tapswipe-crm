@@ -71,19 +71,9 @@ async function TicketsList({
   // the merchants and leads lists: two simple queries are verifiable by the test
   // harness, relationship traversal isn't. Both are scoped by RLS in their own
   // right, so a merchant the caller cannot see simply doesn't come back.
-  let agentNames = new Map<string, string>();
-  if (isAdmin && tickets.length > 0) {
-    const agentIds = [...new Set(tickets.map((t) => t.agent_id))];
-    const { data: agents } = await supabase
-      .from("profiles")
-      .select("id, full_name")
-      .in("id", agentIds);
-    agentNames = new Map(
-      (agents ?? []).map((a) => [a.id as string, a.full_name as string]),
-    );
-  }
-
-  let merchantNames = new Map<number, string>();
+  //
+  // Neither needs the other, so they run together.
+  const agentIds = [...new Set(tickets.map((t) => t.agent_id))];
   const merchantIds = [
     ...new Set(
       tickets
@@ -91,15 +81,20 @@ async function TicketsList({
         .filter((id): id is number => id !== null),
     ),
   ];
-  if (merchantIds.length > 0) {
-    const { data: merchants } = await supabase
-      .from("merchants")
-      .select("id, dba")
-      .in("id", merchantIds);
-    merchantNames = new Map(
-      (merchants ?? []).map((m) => [m.id as number, m.dba as string]),
-    );
-  }
+  const [agents, merchants] = await Promise.all([
+    isAdmin && tickets.length > 0
+      ? supabase.from("profiles").select("id, full_name").in("id", agentIds)
+      : null,
+    merchantIds.length > 0
+      ? supabase.from("merchants").select("id, dba").in("id", merchantIds)
+      : null,
+  ]);
+  const agentNames = new Map<string, string>(
+    (agents?.data ?? []).map((a) => [a.id as string, a.full_name as string]),
+  );
+  const merchantNames = new Map<number, string>(
+    (merchants?.data ?? []).map((m) => [m.id as number, m.dba as string]),
+  );
 
   const emptyMessage =
     filter === "all"
