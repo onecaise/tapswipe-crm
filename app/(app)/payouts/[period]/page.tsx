@@ -132,6 +132,10 @@ async function PeriodLedger({
   // asked for on an admin's read only. A rep's own share comes from
   // my_share_partners() below, so nothing on a rep's render can show the
   // partner's (docs/design/residual-splits.md §8).
+  //
+  // The processor-months strip needs only the period, so an admin's three
+  // reads for it start now, beside the ledger, rather than after it.
+  const statusesPromise = isAdmin ? loadProcessorStatuses(supabase, period) : null;
   const { data, error } = await supabase
     .from("rep_payout_rows")
     .select(
@@ -158,11 +162,40 @@ async function PeriodLedger({
   // merchants detail page gives for 404-over-403.
   if (rows.length === 0) notFound();
 
+  // Everything below needs only the rows (or the period), not each other, so
+  // the four reads run together: rep names, shares, override recipients and
+  // the processor-months strip. Each one's result is used exactly as when they
+  // ran one after another.
   const agentIds = [...new Set(rows.map((row) => row.agent_id))];
-  const { data: repData, error: repError } = await supabase
-    .from("profiles")
-    .select("id, full_name, agent_number")
-    .in("id", agentIds);
+
+  // Shared lines (phase 7). An admin sees both parties and both figures; a
+  // rep sees the partner's name and their own share, from my_share_partners()
+  // -- the only path a rep has to either.
+  const shareIds = [
+    ...new Set(
+      rows.map((row) => row.rep_share_id).filter((id): id is number => id !== null),
+    ),
+  ];
+
+  const [{ data: repData, error: repError }, adminShares, ownShares, overrideViews, statuses] =
+    await Promise.all([
+      supabase.from("profiles").select("id, full_name, agent_number").in("id", agentIds),
+      isAdmin
+        ? loadAdminShareViews(supabase, shareIds)
+        : Promise.resolve(new Map<number, AdminShareView>()),
+      isAdmin
+        ? Promise.resolve(new Map<number, OwnShareView>())
+        : loadOwnShareViews(supabase, false, profile.id, shareIds),
+      // Override lines (20261102120000): who receives each one. An admin reads
+      // the table; a rep reads my_override_recipients(), which names the
+      // recipient of their own debits only (memo A4c).
+      loadOverrideViews(supabase, isAdmin, overrideIdsOf(rows)),
+      // The processor-months strip, for an admin only: the same three reads
+      // /payouts makes, scoped to this month. rep_payout_batches and
+      // payout_period_closures are admin-SELECT, so a rep's query would return
+      // nothing anyway; the strip is simply not asked for.
+      statusesPromise,
+    ]);
 
   // Surfaced rather than swallowed. This error was discarded, and the failure it
   // produced was silent and wrong-looking rather than absent: an empty map makes
@@ -176,32 +209,6 @@ async function PeriodLedger({
 
   const groups = groupByAgent(rows, reps);
   const overall = payoutTotals(rows);
-
-  // Shared lines (phase 7). An admin sees both parties and both figures; a
-  // rep sees the partner's name and their own share, from my_share_partners()
-  // -- the only path a rep has to either.
-  const shareIds = [
-    ...new Set(
-      rows.map((row) => row.rep_share_id).filter((id): id is number => id !== null),
-    ),
-  ];
-  const adminShares = isAdmin
-    ? await loadAdminShareViews(supabase, shareIds)
-    : new Map<number, AdminShareView>();
-  const ownShares = isAdmin
-    ? new Map<number, OwnShareView>()
-    : await loadOwnShareViews(supabase, false, profile.id, shareIds);
-
-  // Override lines (20261102120000): who receives each one. An admin reads
-  // the table; a rep reads my_override_recipients(), which names the
-  // recipient of their own debits only (memo A4c).
-  const overrideViews = await loadOverrideViews(supabase, isAdmin, overrideIdsOf(rows));
-
-  // The processor-months strip, for an admin only: the same three reads
-  // /payouts makes, scoped to this month. rep_payout_batches and
-  // payout_period_closures are admin-SELECT, so a rep's query would return
-  // nothing anyway; the strip is simply not asked for.
-  const statuses = isAdmin ? await loadProcessorStatuses(supabase, period) : null;
 
   // One rep (a rep reading their own month) opens expanded; several start
   // collapsed, so one rep's 80 lines no longer push the others down.
