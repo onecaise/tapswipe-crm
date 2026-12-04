@@ -56,7 +56,7 @@ export function AccountScopeSwitch({ cookieMode }: { cookieMode: AccountScopeMod
       title={
         applies
           ? undefined
-          : "My accounts narrows the Dashboard, Merchants, Leads, Payouts and the search box. It does not apply on this page."
+          : "My accounts narrows the Dashboard, Merchants, Leads, Pre-apps, Ghost sheets, Support tickets, Payouts and the search box. It does not apply on this page."
       }
     >
       <span className="hidden text-xs text-muted-foreground lg:inline" data-testid="account-scope-label">

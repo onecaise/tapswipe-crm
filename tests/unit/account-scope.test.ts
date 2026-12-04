@@ -57,11 +57,14 @@ describe("the mode in force", () => {
 });
 
 describe("where it applies", () => {
-  it("the four list pages, not a record's own page", () => {
-    for (const path of ["/dashboard", "/merchants", "/leads", "/payouts", "/leads/"]) {
+  it("the seven list pages, not a record's own page", () => {
+    for (const path of [
+      "/dashboard", "/merchants", "/leads", "/payouts", "/leads/",
+      "/pre-apps", "/ghost-sheets", "/support-tickets",
+    ]) {
       expect(accountScopeAppliesTo(path), path).toBe(true);
     }
-    for (const path of ["/merchants/12", "/pre-apps", "/payouts/2026-07", "/support-tickets"]) {
+    for (const path of ["/merchants/12", "/pre-apps/3", "/payouts/2026-07", "/support-tickets/9", "/tasks", "/notes", "/proposals"]) {
       expect(accountScopeAppliesTo(path), path).toBe(false);
     }
   });

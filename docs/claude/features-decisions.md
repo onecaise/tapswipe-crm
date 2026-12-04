@@ -60,9 +60,10 @@ get it, whatever their agent number. The rule is one function,
 ### Choices and questions (Part A)
 
 1. **The switch shows on every page**, not only the narrowed ones, saying where it
-   does not apply. Hiding it elsewhere would make the mode invisible exactly where
-   someone might wonder. *Question:* should Pre-apps, Ghost sheets and Support
-   tickets also narrow? Not done — the request named five surfaces.
+   does not apply. Since the follow-up it also narrows **Pre-apps, Ghost sheets and
+   Support tickets** (their lists; `agent_id` = the admin's own id), so it applies
+   on eight surfaces; "(not on this page)" shows on the rest (Tasks, Notes,
+   Proposals, Documents, record pages, admin pages).
 2. **A rep opening `/payouts/agents/<own id>` gets not-found.** Conservative; their
    months are on `/payouts`.
 3. **The Users group lists inactive people too**, marked "inactive", so an admin
@@ -123,9 +124,9 @@ get it, whatever their agent number. The rule is one function,
 
 ### Questions (Part B)
 
-1. Should deleting a lost lead keep its **proposals** instead (and refuse while
-   any exist)? Built as "removes them", since they cascade from the lead and are
-   listed in the dialog; the conservative alternative is a one-line change.
+1. Deleting a lost lead **removes its proposals** — confirmed by Owen (follow-up).
+   The confirm dialog lists the count ("1 proposal"), and the e2e spec checks it on
+   a lead that has one and that the proposal is gone afterwards.
 2. The spec named "pending" pre-apps; the schema has no such status. `submitted`
    is treated as pending (refused, like every non-draft).
 
@@ -133,20 +134,27 @@ get it, whatever their agent number. The rule is one function,
 
 - **The reference screenshots were missing** (`C:\Users\owen\iso-hub-export\ui-reference\`
   does not exist), so the layout follows the written description only.
-- **Order on the page: header, My-accounts note, Sales pipeline, then the KPI
-  section** (filter row, "Data as of" line, eight cards), then the record strip,
-  tasks, missing-location callout and city search. ISO Hub puts the KPIs first;
-  here that pushed the board below the fold, and the board's drag specs (kept
-  exactly as built, per the request) drag at 1280×720 with no scroll, so they
-  failed. *Question:* if you want the KPIs on top, the fix is to let those specs
-  scroll the board into view first — a change to "their tests" that needs your
-  go-ahead.
+- **Order on the page (follow-up, Owen's choice): header, My-accounts note, the
+  KPI section** (filter row, "Data as of" line, eight cards), **then the Sales
+  pipeline**, then the record strip, tasks, missing-location callout and city
+  search — ISO Hub's order. The board's one mouse-drag spec now scrolls the drag
+  handle into view first (as its iPad touch test already did); every assertion is
+  unchanged. No horizontal scroll at desktop or phone width (ui-cleanup and
+  dashboard-kpis specs).
 - **One Agent filter.** The KPI row's Agent select writes `?rep=`, the same
   parameter as the board's Rep filter (kept, inventory #6), so cards, strip and
   board always describe the same person. Hidden for reps and in My accounts.
 - **Default period: Last 3 months** — residuals arrive after the month, so "This
   month" would usually open with empty residual cards.
 - **"Closed month" = a month with committed ledger lines**, paid or not.
+- **New live merchants skip the baseline** (follow-up): the earliest committed
+  month on the system counts nobody as new. It is the SYSTEM's month, read by a
+  guarded definer returning one date, so a rep who joined later is not told their
+  whole first book is new. *Question:* should the baseline be per processor (a
+  processor first imported later would otherwise show its whole book as "new" in
+  its first month)? Built system-wide, as asked.
+- **Revenue at risk averages the prior months that exist** (follow-up): one or two
+  prior months average those; none means never flagged.
 - **Approval rate is by submission month**: no decision date is stored.
 - **Open tickets = `status = 'open'`**, matching the strip; `pending` is not open.
 - **Revenue at risk**: the rule in `docs/design/dashboard-kpis.md` (more than 30%

@@ -116,6 +116,36 @@ test.describe("an admin with an agent number, on a computer", () => {
   });
 });
 
+test.describe("My accounts on Pre-apps, Ghost sheets and Support tickets", () => {
+  test.use({ storageState: storageStateFor("admin"), viewport: { width: 1440, height: 900 } });
+
+  const PAGES = [
+    { path: "/pre-apps?status=all", mine: SCOPE_FIXTURE.adminApp, theirs: SCOPE_FIXTURE.agentApp },
+    { path: "/ghost-sheets", mine: SCOPE_FIXTURE.adminSheet, theirs: SCOPE_FIXTURE.agentSheet },
+    { path: "/support-tickets?status=all", mine: SCOPE_FIXTURE.adminTicket, theirs: SCOPE_FIXTURE.agentTicket },
+  ];
+
+  for (const p of PAGES) {
+    test(`${p.path.split("?")[0]}: Everyone shows both books, My accounts only the admin's, and the label says it applies`, async ({ page }) => {
+      await page.goto(p.path);
+      await expect(scopeSwitch(page)).toHaveAttribute("data-mode", "everyone");
+      await expect(page.getByTestId("account-scope-label")).not.toContainText("not on this page");
+      await expect(leadLink(page, p.mine)).toBeVisible();
+      await expect(leadLink(page, p.theirs)).toBeVisible();
+
+      await chooseMine(page);
+      await expect(notice(page)).toBeVisible();
+      await expect(leadLink(page, p.mine)).toBeVisible();
+      await expect(leadLink(page, p.theirs)).toHaveCount(0);
+    });
+  }
+
+  test("a page it does not narrow still says so", async ({ page }) => {
+    await page.goto("/tasks");
+    await expect(page.getByTestId("account-scope-label")).toContainText("(not on this page)");
+  });
+});
+
 test.describe("an admin on a phone", () => {
   test.use({ storageState: storageStateFor("admin"), viewport: { width: 390, height: 844 } });
 
@@ -141,6 +171,20 @@ test.describe("a rep", () => {
     await page.getByRole("combobox", { name: "Search records" }).fill(PERSONAS.admin.fullName);
     await expect(page.getByText(/No matches|Searching/).or(page.locator("[data-search-hit]").first())).toBeVisible();
     await expect(page.getByTestId("search-users-group")).toHaveCount(0);
+  });
+
+  test("on Pre-apps, Ghost sheets and Support tickets: no switch, own records only, ?scope ignored", async ({ page }) => {
+    for (const [path, own, admins] of [
+      ["/pre-apps?status=all&scope=mine", SCOPE_FIXTURE.agentApp, SCOPE_FIXTURE.adminApp],
+      ["/ghost-sheets?scope=mine", SCOPE_FIXTURE.agentSheet, SCOPE_FIXTURE.adminSheet],
+      ["/support-tickets?status=all&scope=mine", SCOPE_FIXTURE.agentTicket, SCOPE_FIXTURE.adminTicket],
+    ] as const) {
+      await page.goto(path);
+      await expect(leadLink(page, own)).toBeVisible();
+      await expect(leadLink(page, admins)).toHaveCount(0);
+      await expect(scopeSwitch(page)).toHaveCount(0);
+      await expect(notice(page)).toHaveCount(0);
+    }
   });
 
   test("gets not-found for anyone's residual report, their own included", async ({ page }) => {

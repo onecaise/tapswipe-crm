@@ -285,3 +285,57 @@ describe("agent_payout_summary: one person's months, past 1,000 lines", () => {
     expect(fn.proconfig).toContain("search_path=public, pg_temp");
   });
 });
+
+describe("My accounts on Pre-apps, Ghost sheets and Support tickets (follow-up)", () => {
+  async function seedThree() {
+    await asPlatform(db);
+    await db.exec(`
+      insert into pre_apps (agent_id, dba_name, legal_business_name) values
+        ('${ADMIN_ID}',  'Zeta App Admin One', 'Zeta App Admin One LLC'),
+        ('${ADMIN2_ID}', 'Zeta App Admin Two', 'Zeta App Admin Two LLC');
+      insert into ghost_sheets (agent_id, dba) values
+        ('${ADMIN_ID}',  'Zeta Sheet Admin One'),
+        ('${ADMIN2_ID}', 'Zeta Sheet Admin Two');
+      insert into support_tickets (agent_id, subject) values
+        ('${ADMIN_ID}',  'Zeta Ticket Admin One'),
+        ('${ADMIN2_ID}', 'Zeta Ticket Admin Two');
+    `);
+  }
+
+  // The app's reads: the caller's RLS, plus agent_id = owner in My accounts.
+  const reads: [string, (owner: string | null) => string][] = [
+    ["pre_apps", (o) => `select dba_name as name from pre_apps where dba_name like 'Zeta%' ${o ? `and agent_id = '${o}'` : ""} order by 1`],
+    ["ghost_sheets", (o) => `select dba as name from ghost_sheets where dba like 'Zeta%' ${o ? `and agent_id = '${o}'` : ""} order by 1`],
+    ["support_tickets", (o) => `select subject as name from support_tickets where subject like 'Zeta%' ${o ? `and agent_id = '${o}'` : ""} order by 1`],
+  ];
+
+  it("in My accounts each admin sees only their own, never the other's", async () => {
+    await seedThree();
+    for (const [table, sql] of reads) {
+      const one = (await as<{ name: string }>(ADMIN_ID, sql(ADMIN_ID))).map((r) => r.name);
+      const two = (await as<{ name: string }>(ADMIN2_ID, sql(ADMIN2_ID))).map((r) => r.name);
+      expect(one, table).toHaveLength(1);
+      expect(one[0], table).toMatch(/Admin One$/);
+      expect(two, table).toHaveLength(1);
+      expect(two[0], table).toMatch(/Admin Two$/);
+    }
+  });
+
+  it("in Everyone both admins see both", async () => {
+    await seedThree();
+    for (const [table, sql] of reads) {
+      for (const who of [ADMIN_ID, ADMIN2_ID]) {
+        expect(await as(who, sql(null)), `${table} ${who}`).toHaveLength(2);
+      }
+    }
+  });
+
+  it("a rep sees neither admin's records, owner filter or not", async () => {
+    await seedThree();
+    for (const [table, sql] of reads) {
+      for (const owner of [null, ADMIN_ID, ADMIN2_ID]) {
+        expect(await as(AGENT_ID, sql(owner)), `${table} ${owner}`).toEqual([]);
+      }
+    }
+  });
+});

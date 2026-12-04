@@ -13,8 +13,9 @@
  * never sees the switch, and if a rep sent ?scope=mine it would resolve to
  * "everyone", which for a rep is RLS's own book anyway.
  *
- * WHERE IT APPLIES. The dashboard (figures and lead board), the merchants and
- * leads lists, the payouts index, and the top search box. Elsewhere the
+ * WHERE IT APPLIES. The dashboard (figures and lead board), the merchants,
+ * leads, pre-apps, ghost sheets and support tickets lists, the payouts index,
+ * and the top search box. Elsewhere the
  * switch still shows, saying it does not apply on that page.
  *
  * HOW IT IS CARRIED. A cookie remembers it between visits; ?scope= in the URL
@@ -85,7 +86,15 @@ export function accountScopeFor(
 }
 
 /** The pages the switch narrows. Exact paths: a detail page is one record. */
-export const ACCOUNT_SCOPED_PATHS = ["/dashboard", "/merchants", "/leads", "/payouts"] as const;
+export const ACCOUNT_SCOPED_PATHS = [
+  "/dashboard",
+  "/merchants",
+  "/leads",
+  "/payouts",
+  "/pre-apps",
+  "/ghost-sheets",
+  "/support-tickets",
+] as const;
 
 export function accountScopeAppliesTo(pathname: string): boolean {
   const path = pathname.replace(/\/+$/, "") || "/";

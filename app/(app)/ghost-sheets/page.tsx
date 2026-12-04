@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { PlusIcon } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
+import { getAccountScope } from "@/lib/account-scope-server";
+import { AccountScopeNotice } from "@/components/account-scope-notice";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAllPages } from "@/lib/fetch-all";
 import {
@@ -24,13 +26,14 @@ import { Button } from "@/components/ui/button";
 async function GhostSheetsList({
   searchParams,
 }: {
-  searchParams: Promise<{ filter?: string }>;
+  searchParams: Promise<{ filter?: string; scope?: string }>;
 }) {
-  const { filter: rawFilter } = await searchParams;
+  const { filter: rawFilter, scope: rawScope } = await searchParams;
   const filter = parseGhostSheetFilter(rawFilter);
 
   const profile = await requireUser();
   const supabase = await createClient();
+  const scope = await getAccountScope(rawScope);
 
   // Tier 1: RLS scopes the rows; no agent_id filter in application code.
   // Read in pages past PostgREST's silent 1,000-row cap
@@ -48,6 +51,12 @@ async function GhostSheetsList({
       query = query.is("lead_id", null);
     } else if (filter === "converted") {
       query = query.not("lead_id", "is", null);
+    }
+    // An admin's "My accounts" (lib/account-scope.ts): their own ghost sheets
+    // only. A narrowing on top of RLS, never a widening; a rep's scope is
+    // always "everyone", so their policy stays their only filter.
+    if (scope.ownerId !== null) {
+      query = query.eq("agent_id", scope.ownerId);
     }
     return query.range(from, to);
   });
@@ -135,6 +144,7 @@ async function GhostSheetsList({
 
   return (
     <div className="flex flex-col gap-4">
+      <AccountScopeNotice scope={scope} what="ghost sheets" />
       <FilterTabs
         options={GHOST_SHEET_FILTER_OPTIONS}
         active={filter}
@@ -156,7 +166,7 @@ async function GhostSheetsList({
 export default function GhostSheetsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ filter?: string }>;
+  searchParams: Promise<{ filter?: string; scope?: string }>;
 }) {
   return (
     <PageShell width="list">

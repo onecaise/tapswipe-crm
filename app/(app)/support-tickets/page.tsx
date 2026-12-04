@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { PlusIcon } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
+import { getAccountScope } from "@/lib/account-scope-server";
+import { AccountScopeNotice } from "@/components/account-scope-notice";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAllByIds, fetchAllPages } from "@/lib/fetch-all";
 import {
@@ -26,9 +28,9 @@ import { Button } from "@/components/ui/button";
 async function TicketsList({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; scope?: string }>;
 }) {
-  const { status: rawStatus } = await searchParams;
+  const { status: rawStatus, scope: rawScope } = await searchParams;
   // No ?status= means the default queue rather than "all" — but an explicitly
   // chosen "all" must survive, so the raw value is checked before defaulting.
   const filter =
@@ -38,6 +40,7 @@ async function TicketsList({
 
   const profile = await requireUser();
   const supabase = await createClient();
+  const scope = await getAccountScope(rawScope);
 
   // Tier 1: RLS scopes the rows. No agent_id filter here on purpose —
   // duplicating the policy in application code is how the two drift apart.
@@ -51,6 +54,12 @@ async function TicketsList({
 
     if (filter !== "all") {
       query = query.eq("status", filter);
+    }
+    // An admin's "My accounts" (lib/account-scope.ts): their own support tickets
+    // only. A narrowing on top of RLS, never a widening; a rep's scope is
+    // always "everyone", so their policy stays their only filter.
+    if (scope.ownerId !== null) {
+      query = query.eq("agent_id", scope.ownerId);
     }
     return query.range(from, to);
   });
@@ -175,6 +184,7 @@ async function TicketsList({
 
   return (
     <div className="flex flex-col gap-4">
+      <AccountScopeNotice scope={scope} what="support tickets" />
       <FilterTabs
         options={SUPPORT_TICKET_FILTER_OPTIONS}
         active={filter}
@@ -194,7 +204,7 @@ async function TicketsList({
 export default function SupportTicketsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; scope?: string }>;
 }) {
   return (
     <PageShell width="list">

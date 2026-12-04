@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import {
   DELETE_FIXTURE,
+  proposalsTitled,
   clearDeleteFixture,
   seedDeleteFixture,
   storageStateFor,
@@ -40,7 +41,8 @@ for (const [label, viewport] of [
       await deleteButton(page).click();
       await expect(dialog(page).getByRole("heading", { name: `Delete the lost lead “${DELETE_FIXTURE.lostLead}”?` })).toBeVisible();
       await expect(page.getByTestId("record-delete-items")).toContainText("1 note");
-      await expect(page.getByTestId("record-delete-items")).toContainText("0 proposals");
+      // The proposal count is on the list (the cascade removes it with the lead).
+      await expect(page.getByTestId("record-delete-items").getByText("1 proposal", { exact: true })).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow).toBeLessThanOrEqual(0);
 
@@ -55,6 +57,7 @@ for (const [label, viewport] of [
       await expect(page).toHaveURL(/\/leads$/);
       await page.goto(`/leads/${ids.lostLead}`);
       await expect(page.getByRole("heading", { name: /couldn.t find that/ })).toBeVisible();
+      expect(await proposalsTitled(`${DELETE_FIXTURE.prefix} Proposal`)).toBe(0);
     });
 
     test("is told why a lost lead with a pre-app cannot be deleted", async ({ page }) => {

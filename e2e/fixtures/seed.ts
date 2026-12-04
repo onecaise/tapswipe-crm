@@ -4494,6 +4494,13 @@ export const SCOPE_FIXTURE = {
   period: "2031-01-01",
   /** The admin's line's payout: 123.45 x 50%. */
   adminPayout: "$61.73",
+  /** The follow-up: one of each on Pre-apps, Ghost sheets and Support tickets. */
+  adminApp: "E2E Scope Admin App",
+  agentApp: "E2E Scope Agent App",
+  adminSheet: "E2E Scope Admin Sheet",
+  agentSheet: "E2E Scope Agent Sheet",
+  adminTicket: "E2E Scope Admin Ticket",
+  agentTicket: "E2E Scope Agent Ticket",
 } as const;
 
 export async function clearScopeFixture(): Promise<void> {
@@ -4504,6 +4511,9 @@ export async function clearScopeFixture(): Promise<void> {
   };
   await del("rep_payout_rows", "mid", `${SCOPE_FIXTURE.midPrefix}%`);
   await del("leads", "dba", `${SCOPE_FIXTURE.prefix}%`);
+  await del("pre_apps", "dba_name", `${SCOPE_FIXTURE.prefix}%`);
+  await del("ghost_sheets", "dba", `${SCOPE_FIXTURE.prefix}%`);
+  await del("support_tickets", "subject", `${SCOPE_FIXTURE.prefix}%`);
   const { data } = await db.from("merchants").select("id").like("dba", `${SCOPE_FIXTURE.prefix}%`);
   const ids = (data ?? []).map((r) => r.id as number);
   if (ids.length > 0) {
@@ -4538,6 +4548,23 @@ export async function seedScopeFixture(): Promise<{ adminId: string; agentId: st
     line(agentId, 2, SCOPE_FIXTURE.agentMerchant),
   ]);
   if (lineError) throw new Error(`scope lines: ${lineError.message}`);
+  for (const [table, rows] of [
+    ["pre_apps", [
+      { agent_id: adminId, dba_name: SCOPE_FIXTURE.adminApp, legal_business_name: `${SCOPE_FIXTURE.adminApp} LLC` },
+      { agent_id: agentId, dba_name: SCOPE_FIXTURE.agentApp, legal_business_name: `${SCOPE_FIXTURE.agentApp} LLC` },
+    ]],
+    ["ghost_sheets", [
+      { agent_id: adminId, dba: SCOPE_FIXTURE.adminSheet },
+      { agent_id: agentId, dba: SCOPE_FIXTURE.agentSheet },
+    ]],
+    ["support_tickets", [
+      { agent_id: adminId, subject: SCOPE_FIXTURE.adminTicket },
+      { agent_id: agentId, subject: SCOPE_FIXTURE.agentTicket },
+    ]],
+  ] as const) {
+    const { error: e } = await db.from(table).insert(rows as unknown as Record<string, unknown>[]);
+    if (e) throw new Error(`scope ${table}: ${e.message}`);
+  }
   return { adminId, agentId };
 }
 
@@ -4596,6 +4623,11 @@ export async function seedDeleteFixture(): Promise<Record<string, number>> {
   const lostLeadWithApp = await lead(DELETE_FIXTURE.lostLeadWithApp, "lost");
   const openLead = await lead(DELETE_FIXTURE.openLead, "contacted");
   await db.from("notes").insert({ agent_id: agent, owner_type: "lead", owner_id: lostLead, body: "E2E delete note" });
+  // A proposal on the lost lead: the dialog must count it, and the delete
+  // removes it with the lead (the cascade as built).
+  const { error: quoteError } = await db.from("quotes")
+    .insert({ lead_id: lostLead, agent_id: agent, title: `${DELETE_FIXTURE.prefix} Proposal` });
+  if (quoteError) throw new Error(`delete fixture proposal: ${quoteError.message}`);
   const draft = await app(agent, DELETE_FIXTURE.draft);
   const withApp = await app(agent, `${DELETE_FIXTURE.prefix} App For Lead`, lostLeadWithApp);
   const otherDraft = await app(agent2, DELETE_FIXTURE.otherDraft);
@@ -4635,4 +4667,11 @@ export async function seedKpiFixture(): Promise<void> {
   });
   const { error: e } = await db.from("rep_payout_rows").insert([line("agent", 1), line("agent2", 2), line("admin", 3)]);
   if (e) throw new Error(`kpi lines: ${e.message}`);
+}
+
+/** How many proposals carry this title (the lost-lead delete removes its own). */
+export async function proposalsTitled(title: string): Promise<number> {
+  const { count, error } = await serviceClient().from("quotes").select("id", { count: "exact", head: true }).eq("title", title);
+  if (error) throw new Error(`proposals ${title}: ${error.message}`);
+  return count ?? 0;
 }
