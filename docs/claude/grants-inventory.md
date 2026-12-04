@@ -80,6 +80,9 @@ function's own test.
 | `agent_payout_summary(uuid)` | `20261204122000_agent_payout_summary.sql` (**not applied anywhere yet**) | **invoker**, read-only | the caller's `rep_payout_rows` policy, ANDed with the agent | `tests/rls/admin-as-agent.test.ts` |
 | `delete_draft_pre_app(int, boolean)` | `20261204131000_delete_draft_pre_app.sql` (**not applied anywhere yet**) | definer | `is_admin()` or the active owner, else P0002; draft only (PT409) | `tests/rls/delete-drafts-lost.test.ts` |
 | `delete_lost_lead(int, boolean)` | `20261204132000_delete_lost_lead.sql` (**not applied anywhere yet**) | definer | `is_admin()` or the active owner, else P0002; lost only (PT409) | `tests/rls/delete-drafts-lost.test.ts` |
+| `kpi_residual_months(uuid, text)` | `20261204140000_kpi_residual_months.sql` (**not applied anywhere yet**) | **invoker**, read-only | the caller's `rep_payout_rows` policy; both arguments only narrow | `tests/rls/dashboard-kpis.test.ts` |
+| `kpi_pre_app_months(uuid, text)` | `20261204141000_kpi_pre_app_months.sql` (**not applied anywhere yet**) | **invoker**, read-only | the caller's `pre_apps` policy | `tests/rls/dashboard-kpis.test.ts` |
+| `kpi_ticket_months(uuid)` | `20261204142000_kpi_ticket_months.sql` (**not applied anywhere yet**) | **invoker**, read-only | the caller's `support_tickets` policy | `tests/rls/dashboard-kpis.test.ts` |
 
 `leads` and `pre_apps` predate the cutoff. Since `20261204130000_leads_pre_apps_no_client_delete.sql`
 `authenticated` holds SELECT, INSERT and UPDATE on both and **no DELETE** (the two "admin delete only"

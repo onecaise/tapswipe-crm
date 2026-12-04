@@ -714,6 +714,11 @@ describe("grant surface after all migrations", () => {
       // pre-app / a lost lead, writing audit_log as the owner.
       "public.delete_draft_pre_app(int, boolean)",
       "public.delete_lost_lead(int, boolean)",
+      // Part C (20261204140000-142000): the dashboard's KPI aggregates, all
+      // invoker -- RLS is their scope.
+      "public.kpi_residual_months(uuid, text)",
+      "public.kpi_pre_app_months(uuid, text)",
+      "public.kpi_ticket_months(uuid)",
     ]) {
       expect(
         await canExecute(db, "anon", signature),
