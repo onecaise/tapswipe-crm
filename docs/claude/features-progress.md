@@ -73,5 +73,15 @@ full e2e 519: 516 passed, 3 failed and re-run alone green (Manage Users 1024px f
 `/payouts` in `payouts-row-cap`; a real 559px sideways scroll on the dashboard, fixed in `1f4a086`);
 `npm run build`, `tsc`, `lint` pass. CLAUDE.md counts updated.
 
-Not done: nothing pushed, linked or deployed. To ship: push the nine migrations above in order (dev, then
+## Follow-up (4 Dec 2026, on `dashboard-kpis`)
+
+10. `20261204150000_ledger_baseline_month.sql` — `ledger_baseline_month()`, a guarded definer returning one date.
+11. `20261204151000_kpi_new_live_baseline_and_at_risk_average.sql` — `kpi_residual_months` re-created.
+
+KPIs above the pipeline (the board's mouse-drag spec scrolls first); New live skips the baseline month;
+Revenue at risk averages the prior months that exist; My accounts on Pre-apps, Ghost sheets and Support
+tickets; the delete dialog's proposal count checked in e2e. Runs: hermetic 3377 / 150; live 416, 0 skipped;
+full e2e 524: 523 passed, 1 failed (Manage Users 1024px flake, green alone); build, tsc, lint pass.
+
+Not done: nothing pushed, linked or deployed. To ship: push the eleven migrations above in order (dev, then
 prod per `docs/claude/hosted-projects-and-deployment.md`); no Edge Function changes in any part.

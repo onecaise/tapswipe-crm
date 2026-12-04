@@ -127,10 +127,10 @@ npm run build          # next build (also type-checks)
 npm run lint           # eslint .
 npx tsc --noEmit       # type-check only
 
-npm test               # hermetic suite — PGlite + pure logic, no Docker (3370 tests, 150 files — every file must load)
+npm test               # hermetic suite — PGlite + pure logic, no Docker (3377 tests, 150 files — every file must load)
 npm run test:live      # local stack over HTTP — needs `supabase start` + `functions serve` (416 tests)
 npm run test:deployed  # read-only assertions about the DEPLOYED projects (29 tests)
-npm run test:e2e       # Playwright, real browser against the app on the local stack (519 tests, 6 of them setup; last full run 4 Dec 2026 on `dashboard-kpis`: 516 passed, 25.5 min, 3 failed and each passed re-run alone — the Manage Users 1024px flake, a local-stack 502 on `/payouts`, and a real dashboard overflow fixed in `1f4a086`)
+npm run test:e2e       # Playwright, real browser against the app on the local stack (524 tests, 6 of them setup; last full run 4 Dec 2026 on `dashboard-kpis` after the follow-up: 523 passed, 25.1 min, 1 failed — the Manage Users 1024px flake, which passed re-run alone)
 npm run test:e2e:ui    # the same, in Playwright's watch/inspect UI
 
 npx supabase start                       # local stack (API :54321, DB :54322, Studio :54323, mail :54324)
