@@ -126,18 +126,22 @@ export function LeadBoardClient({
   initial,
   params,
   isAdmin,
+  ownerId = null,
   repNames,
   today,
 }: {
   initial: BoardState;
   params: BoardParams;
   isAdmin: boolean;
+  /** An admin's "My accounts" narrowing; wins over params.rep, never in a URL. */
+  ownerId?: string | null;
   /** Admin, all reps: each card's rep. Empty otherwise. */
   repNames: Record<string, string>;
   /** YYYY-MM-DD, for "overdue". */
   today: string;
 }) {
   const router = useRouter();
+  const filterRep = ownerId ?? params.rep;
   const [board, setBoard] = useState<BoardState>(initial);
   const [inFlight, setInFlight] = useState<InFlight>(() => new Set());
   const [message, setMessage] = useState("");
@@ -233,7 +237,7 @@ export function LeadBoardClient({
       .from("leads")
       .select(BOARD_CARD_COLUMNS)
       .eq("status", stage);
-    if (params.rep !== null) query = query.eq("agent_id", params.rep);
+    if (filterRep !== null) query = query.eq("agent_id", filterRep);
     const offset = board.columns[stage].length;
     const { data, error } = await query
       .order("next_followup_date", { ascending: true, nullsFirst: false })
@@ -357,7 +361,7 @@ export function LeadBoardClient({
                   card={card}
                   stage={stage}
                   busy={inFlight.has(card.id)}
-                  repName={isAdmin && params.rep === null ? (repNames[card.agent_id] ?? null) : null}
+                  repName={isAdmin && filterRep === null ? (repNames[card.agent_id] ?? null) : null}
                   today={today}
                   onMove={(to) => void move(card, stage, to)}
                 />

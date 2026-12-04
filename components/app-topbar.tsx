@@ -1,6 +1,7 @@
-import { BellIcon } from "lucide-react";
+import { BellIcon, SearchIcon } from "lucide-react";
 import { Suspense } from "react";
 
+import { AccountScopeSwitch } from "@/components/account-scope-switch";
 import { GlobalSearch } from "@/components/global-search";
 import { LogoutButton } from "@/components/logout-button";
 import { NotificationsBell } from "@/components/notifications-bell";
@@ -9,6 +10,11 @@ import {
   SidebarTrigger,
 } from "@/components/sidebar-drawer";
 import { requireUser } from "@/lib/auth";
+import { parseAccountScope } from "@/lib/account-scope";
+import {
+  accountScopeCookie,
+  accountScopeEligibleFor,
+} from "@/lib/account-scope-server";
 import { countNotifications, notificationsFloor } from "@/lib/notifications";
 import { createClient } from "@/lib/supabase/server";
 
@@ -54,10 +60,21 @@ export function AppTopbar() {
           page, and is the way back. Exactly one of the two is ever shown. */}
       <SidebarCollapseToggle />
 
-      <GlobalSearch />
+      {/* The search box learns from the server whether the caller is an admin
+          (the Users group) and whether "My accounts" is on. A rep is told
+          neither, and the database refuses them both anyway. */}
+      <Suspense fallback={<SearchFallback />}>
+        <SearchWithScope />
+      </Suspense>
 
       {/* Grouped so justify-between pushes the pair right as one unit. */}
       <div className="flex shrink-0 items-center gap-1">
+        {/* An eligible admin only (lib/account-scope.ts), decided here on the
+            server, so a rep's page never contains the switch. */}
+        <Suspense fallback={null}>
+          <ScopeSwitch />
+        </Suspense>
+
         <Suspense fallback={<BellFallback />}>
           <BellWithCount />
         </Suspense>
@@ -74,6 +91,21 @@ export function AppTopbar() {
   );
 }
 
+async function ScopeSwitch() {
+  const profile = await requireUser();
+  if (!(await accountScopeEligibleFor(profile))) return null;
+  const cookieMode = parseAccountScope(await accountScopeCookie()) ?? "everyone";
+  return <AccountScopeSwitch cookieMode={cookieMode} />;
+}
+
+async function SearchWithScope() {
+  const profile = await requireUser();
+  const isAdmin = profile.role === "admin";
+  const eligible = isAdmin && (await accountScopeEligibleFor(profile));
+  const cookieScope = eligible ? (parseAccountScope(await accountScopeCookie()) ?? "everyone") : "everyone";
+  return <GlobalSearch isAdmin={isAdmin} cookieScope={cookieScope} ownerId={eligible ? profile.id : null} />;
+}
+
 async function BellWithCount() {
   const profile = await requireUser();
   const supabase = await createClient();
@@ -84,6 +116,23 @@ async function BellWithCount() {
   const count = await countNotifications(supabase, notificationsFloor(profile));
 
   return <NotificationsBell initialCount={count} />;
+}
+
+/**
+ * The search box's footprint while the caller's role streams in: the same
+ * pill, inert. Not the live box, which reads the URL (useSearchParams), and a
+ * fallback reading it would sit outside the boundary it is the fallback of.
+ */
+function SearchFallback() {
+  return (
+    <div className="relative w-full max-w-sm" aria-hidden>
+      <SearchIcon
+        size={16}
+        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+      />
+      <div className="h-9 w-full rounded-full bg-muted" />
+    </div>
+  );
 }
 
 /**

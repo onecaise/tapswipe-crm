@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { PlusIcon } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
+import { getAccountScope } from "@/lib/account-scope-server";
+import { AccountScopeNotice } from "@/components/account-scope-notice";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAllPages } from "@/lib/fetch-all";
 import {
@@ -27,7 +29,7 @@ import { ListTable, type ListColumn } from "@/components/list-table";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 
-type LeadsSearchParams = Promise<{ status?: string; followup?: string }>;
+type LeadsSearchParams = Promise<{ status?: string; followup?: string; scope?: string }>;
 
 async function LeadsList({
   searchParams,
@@ -38,12 +40,15 @@ async function LeadsList({
   // is what every other list page here means by that name; the follow-up window
   // it used to hold moved to `?followup=` when leads got a real status
   // vocabulary — see lib/leads.ts.
-  const { status: rawStatus, followup: rawFollowup } = await searchParams;
+  const { status: rawStatus, followup: rawFollowup, scope: rawScope } = await searchParams;
   const status = parseLeadStatusFilter(rawStatus);
   const followup = parseLeadFollowupFilter(rawFollowup);
 
   const profile = await requireUser();
   const supabase = await createClient();
+  // An admin's "My accounts": a narrowing on top of RLS, never a widening.
+  // A rep's scope is always "everyone" -- their policy is their filter.
+  const scope = await getAccountScope(rawScope);
 
   // Tier 1: RLS scopes the rows. No agent_id filter here on purpose —
   // duplicating the policy in application code is how the two drift apart.
@@ -63,6 +68,10 @@ async function LeadsList({
 
     if (status !== "all") {
       query = query.eq("status", status);
+    }
+
+    if (scope.ownerId !== null) {
+      query = query.eq("agent_id", scope.ownerId);
     }
 
     switch (followup) {
@@ -180,6 +189,8 @@ async function LeadsList({
 
   return (
     <div className="flex flex-col gap-4">
+      <AccountScopeNotice scope={scope} what="leads" />
+
       {/* Two rows, labelled, because an unlabelled second row of chips reads as
           an overflow of the first and clicking one looks like it should clear
           the other. Each tab preserves the other filter — see leadsHref. */}

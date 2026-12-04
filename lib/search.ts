@@ -97,3 +97,22 @@ export function groupHits(
 
   return groups;
 }
+
+/**
+ * One row of `search_users` (20261204121000): the top box's Users group, for
+ * admins. The function returns no rows to anyone else, so a rep's box never
+ * has this group even if it asked.
+ */
+export type UserHit = {
+  user_id: string;
+  full_name: string;
+  email: string | null;
+  agent_number: string | null;
+  role: string;
+  is_active: boolean;
+};
+
+/** Where a Users result goes: that person's residual report (admin only). */
+export function userReportHref(userId: string): string {
+  return `/payouts/agents/${userId}`;
+}

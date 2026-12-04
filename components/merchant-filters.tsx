@@ -37,11 +37,14 @@ export function MerchantFilters({
   isAdmin,
   processors,
   agents,
+  agentFilter = true,
 }: {
   params: MerchantListParams;
   isAdmin: boolean;
   processors: Processor[];
   agents: MerchantAgentOption[];
+  /** False while an admin's "My accounts" is on: the list is already theirs. */
+  agentFilter?: boolean;
 }) {
   return (
     <section
@@ -76,7 +79,7 @@ export function MerchantFilters({
           ]}
         />
 
-        {isAdmin && (
+        {isAdmin && agentFilter && (
           <FilterSelect
             idPrefix="merchant-filter"
             name="agent"

@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { PlusIcon, UploadIcon } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
+import { getAccountScope } from "@/lib/account-scope-server";
+import { AccountScopeNotice } from "@/components/account-scope-notice";
 import { createClient } from "@/lib/supabase/server";
 import {
   MERCHANT_FILTER_OPTIONS,
@@ -72,6 +74,7 @@ async function MerchantsList({
   // "Assign agent" offers active reps only; move_merchants() refuses any other.
   const activeAgents = agentRows.filter((agent) => agent.is_active).map(({ id, full_name }) => ({ id, full_name }));
 
+  const scope = await getAccountScope(raw.scope);
   const params = parseMerchantListParams(raw, {
     isAdmin,
     processors: processors.map((p) => p.code),
@@ -82,7 +85,13 @@ async function MerchantsList({
   // duplicate the policy in application code, where it could drift.
   let result: Awaited<ReturnType<typeof loadMerchantPage>>;
   try {
-    result = await loadMerchantPage(supabase, params);
+    // "My accounts" narrows to the admin's own merchants, exactly as ?agent=
+    // would -- but not through the URL's agent, so leaving the mode leaves
+    // no filter behind.
+    result = await loadMerchantPage(
+      supabase,
+      scope.ownerId === null ? params : { ...params, agent: scope.ownerId },
+    );
   } catch (error) {
     return (
       <p className="text-sm text-destructive">
@@ -177,6 +186,8 @@ async function MerchantsList({
 
   return (
     <div className="flex flex-col gap-4">
+      <AccountScopeNotice scope={scope} what="merchants" />
+
       <FilterTabs
         options={MERCHANT_FILTER_OPTIONS}
         active={shown.status}
@@ -188,6 +199,7 @@ async function MerchantsList({
         isAdmin={isAdmin}
         processors={processors}
         agents={agents}
+        agentFilter={scope.ownerId === null}
       />
 
       <SortChips params={shown} isAdmin={isAdmin} />

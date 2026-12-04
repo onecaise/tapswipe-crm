@@ -1,15 +1,23 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { Loader2Icon, SearchIcon } from "lucide-react";
+import { Loader2Icon, SearchIcon, UserIcon } from "lucide-react";
 
 import { createClient } from "@/lib/supabase/client";
+import {
+  ACCOUNT_SCOPE_PARAM,
+  parseAccountScope,
+  type AccountScopeMode,
+} from "@/lib/account-scope";
 import {
   MIN_SEARCH_LENGTH,
   SEARCH_KIND_META,
   type SearchHit,
+  type UserHit,
   groupHits,
+  userReportHref,
 } from "@/lib/search";
 import { cn } from "@/lib/utils";
 
@@ -29,11 +37,28 @@ const LIMIT_PER_KIND = 5;
  * filtering happens here, and none should be added — a filter in the browser
  * would be a second copy of the access rule, free to drift from the policies.
  */
-export function GlobalSearch() {
+export function GlobalSearch({
+  isAdmin,
+  cookieScope,
+  ownerId,
+}: {
+  /** Adds the Users group (search_users(), which returns nothing to anyone else). */
+  isAdmin: boolean;
+  /** The remembered "Everyone / My accounts" choice; ?scope= overrides it. */
+  cookieScope: AccountScopeMode;
+  /** The caller's own id when they have the switch, else null. */
+  ownerId: string | null;
+}) {
   const listboxId = useId();
+  const searchParams = useSearchParams();
+  // "My accounts" narrows the records to the admin's own (search_crm's
+  // owner_id_input, ANDed with RLS). Never applied without the switch.
+  const scopeMode = parseAccountScope(searchParams.get(ACCOUNT_SCOPE_PARAM)) ?? cookieScope;
+  const owner = ownerId !== null && scopeMode === "mine" ? ownerId : null;
 
   const [term, setTerm] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
+  const [users, setUsers] = useState<UserHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -48,6 +73,7 @@ export function GlobalSearch() {
     if (tooShort) {
       // Skipping the request the function would answer with zero rows anyway.
       setHits([]);
+      setUsers([]);
       setSearching(false);
       setError(null);
       return;
@@ -60,19 +86,30 @@ export function GlobalSearch() {
 
     const timer = setTimeout(async () => {
       const supabase = createClient();
-      const { data, error: rpcError } = await supabase.rpc("search_crm", {
-        query_input: trimmed,
-        limit_input: LIMIT_PER_KIND,
-      });
+      const [records, people] = await Promise.all([
+        supabase.rpc("search_crm", {
+          query_input: trimmed,
+          limit_input: LIMIT_PER_KIND,
+          owner_id_input: owner,
+        }),
+        // Admins only, and the function says so too: it returns no rows to
+        // anyone else, so a rep who called it would find nobody.
+        isAdmin
+          ? supabase.rpc("search_users", { query_input: trimmed, limit_input: LIMIT_PER_KIND })
+          : Promise.resolve({ data: [] as UserHit[], error: null }),
+      ]);
 
       if (!current) return;
 
+      const rpcError = records.error ?? people.error;
       if (rpcError) {
         setError(rpcError.message);
         setHits([]);
+        setUsers([]);
       } else {
         setError(null);
-        setHits((data ?? []) as SearchHit[]);
+        setHits((records.data ?? []) as SearchHit[]);
+        setUsers((people.data ?? []) as UserHit[]);
       }
       setSearching(false);
     }, DEBOUNCE_MS);
@@ -81,7 +118,7 @@ export function GlobalSearch() {
       current = false;
       clearTimeout(timer);
     };
-  }, [trimmed, tooShort]);
+  }, [trimmed, tooShort, owner, isAdmin]);
 
   // Pointerdown rather than blur: a blur handler fires before the click that
   // caused it, so closing on blur eats the click on a result.
@@ -159,7 +196,7 @@ export function GlobalSearch() {
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
-        placeholder="Search leads, merchants, tickets…"
+        placeholder={isAdmin ? "Search records and users…" : "Search leads, merchants, tickets…"}
         aria-label="Search records"
         role="combobox"
         aria-expanded={showPanel}
@@ -184,7 +221,7 @@ export function GlobalSearch() {
             <p className="px-3 py-2 text-sm text-destructive">
               Search failed: {error}
             </p>
-          ) : groups.length === 0 ? (
+          ) : groups.length === 0 && users.length === 0 ? (
             <p className="px-3 py-2 text-sm text-muted-foreground">
               {searching ? "Searching…" : `No matches for “${trimmed}”.`}
             </p>
@@ -229,6 +266,35 @@ export function GlobalSearch() {
                 </div>
               );
             })
+          )}
+          {error === null && users.length > 0 && (
+            <div className="pb-1" data-testid="search-users-group">
+              <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Users
+              </p>
+              {users.map((user) => (
+                <Link
+                  key={user.user_id}
+                  href={userReportHref(user.user_id)}
+                  data-search-hit
+                  onClick={close}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm",
+                    "hover:bg-accent focus-visible:bg-accent focus-visible:outline-none",
+                  )}
+                >
+                  <UserIcon size={15} className="shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{user.full_name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {[user.agent_number ? `Agent # ${user.agent_number}` : null, user.email, user.is_active ? null : "inactive"]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </span>
+                </Link>
+              ))}
+            </div>
           )}
         </div>
       )}

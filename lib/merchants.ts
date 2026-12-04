@@ -210,6 +210,8 @@ export const PROCESSOR_NONE = "none";
 
 /** The list's query string, untrusted. */
 export type MerchantListSearchParams = {
+  /** "Everyone / My accounts" (lib/account-scope.ts); read by the page, not the parser. */
+  scope?: string;
   status?: string;
   processor?: string;
   agent?: string;

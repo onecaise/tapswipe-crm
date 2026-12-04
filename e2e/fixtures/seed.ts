@@ -4477,3 +4477,66 @@ export async function createHeavyFixture(): Promise<HeavyFixture> {
 
   return { period: period.slice(0, 7), ids, openBatchId, paidBatchId };
 }
+
+/**
+ * Part A, "Everyone / My accounts": a merchant, a lead and a ledger line
+ * owned by the e2e ADMIN (who has an agent number, so has the switch) and
+ * the same three owned by the e2e agent, so "My accounts" has something to
+ * hide. The month is far out so it collides with no other spec's.
+ */
+export const SCOPE_FIXTURE = {
+  prefix: "E2E Scope",
+  adminMerchant: "E2E Scope Admin Co",
+  agentMerchant: "E2E Scope Agent Co",
+  adminLead: "E2E Scope Admin Lead",
+  agentLead: "E2E Scope Agent Lead",
+  midPrefix: "E2ESCOPE",
+  period: "2031-01-01",
+  /** The admin's line's payout: 123.45 x 50%. */
+  adminPayout: "$61.73",
+} as const;
+
+export async function clearScopeFixture(): Promise<void> {
+  const db = serviceClient();
+  const del = async (table: string, column: string, pattern: string) => {
+    const { error } = await db.from(table).delete().like(column, pattern);
+    if (error) throw new Error(`scope fixture ${table}: ${error.message}`);
+  };
+  await del("rep_payout_rows", "mid", `${SCOPE_FIXTURE.midPrefix}%`);
+  await del("leads", "dba", `${SCOPE_FIXTURE.prefix}%`);
+  const { data } = await db.from("merchants").select("id").like("dba", `${SCOPE_FIXTURE.prefix}%`);
+  const ids = (data ?? []).map((r) => r.id as number);
+  if (ids.length > 0) {
+    await db.from("audit_log").delete().eq("table_name", "merchants").in("row_id", ids.map(String));
+    const { error } = await db.from("merchants").delete().in("id", ids);
+    if (error) throw new Error(`scope fixture merchants: ${error.message}`);
+  }
+}
+
+export async function seedScopeFixture(): Promise<{ adminId: string; agentId: string }> {
+  await clearScopeFixture();
+  const db = serviceClient();
+  const { data: people, error } = await db.from("profiles").select("id, email")
+    .in("email", [PERSONAS.admin.email, PERSONAS.agent.email]);
+  if (error || (people ?? []).length !== 2) throw new Error(`scope personas: ${error?.message}`);
+  const adminId = people!.find((p) => p.email === PERSONAS.admin.email)!.id as string;
+  const agentId = people!.find((p) => p.email === PERSONAS.agent.email)!.id as string;
+  await fixtureMerchant(db, adminId, `${SCOPE_FIXTURE.midPrefix}1`, SCOPE_FIXTURE.adminMerchant);
+  await fixtureMerchant(db, agentId, `${SCOPE_FIXTURE.midPrefix}2`, SCOPE_FIXTURE.agentMerchant);
+  const { error: leadError } = await db.from("leads").insert([
+    { agent_id: adminId, dba: SCOPE_FIXTURE.adminLead, status: "new" },
+    { agent_id: agentId, dba: SCOPE_FIXTURE.agentLead, status: "new" },
+  ]);
+  if (leadError) throw new Error(`scope leads: ${leadError.message}`);
+  const line = (agent: string, n: number, name: string) => ({
+    line_kind: "import", agent_id: agent, period: SCOPE_FIXTURE.period, processor: "TSYS",
+    mid: `${SCOPE_FIXTURE.midPrefix}${n}`, merchant_name: name,
+    volume: 1000, residual_income: 123.45, rep_split_pct: 50,
+  });
+  const { error: lineError } = await db.from("rep_payout_rows").insert([
+    line(adminId, 1, SCOPE_FIXTURE.adminMerchant),
+    line(agentId, 2, SCOPE_FIXTURE.agentMerchant),
+  ]);
+  if (lineError) throw new Error(`scope lines: ${lineError.message}`);
+  return { adminId, agentId };
+}

@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { UploadIcon } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
+import { getAccountScope } from "@/lib/account-scope-server";
+import { AccountScopeNotice } from "@/components/account-scope-notice";
 import { createClient } from "@/lib/supabase/server";
 import { formatMoney, formatPeriod, periodParam } from "@/lib/format";
 import { payoutMonthLabel, toPeriodSummaries, type PeriodSummaryRow } from "@/lib/payouts";
@@ -35,9 +37,17 @@ import {
  * enforces its own boundary with requireAdmin().
  */
 
-async function PayoutPeriods() {
+type PayoutsSearchParams = Promise<{ scope?: string }>;
+
+async function PayoutPeriods({ searchParams }: { searchParams: PayoutsSearchParams }) {
   const profile = await requireUser();
   const supabase = await createClient();
+  // An admin's "My accounts" (lib/account-scope.ts): only the months they
+  // have lines in, summed over their own lines by agent_payout_summary()
+  // (20261204122000) -- invoker, so it is ANDed with the ledger policy and
+  // can only narrow. Each month then links to their own statement.
+  const scope = await getAccountScope((await searchParams).scope);
+  const mine = scope.ownerId;
 
   // One row per month, summed in Postgres (20261201120000). It used to read
   // every ledger line and sum them here, which PostgREST cut off at 1,000 rows
@@ -45,7 +55,10 @@ async function PayoutPeriods() {
   // and takes no agent: the rep_payout_rows policy decides whose lines are
   // summed, as it decided whose lines were read.
   // row-cap: one row per month
-  const { data, error } = await supabase.rpc("payout_period_summary");
+  const { data, error } =
+    mine === null
+      ? await supabase.rpc("payout_period_summary")
+      : await supabase.rpc("agent_payout_summary", { agent_id_input: mine });
 
   if (error) {
     return (
@@ -56,15 +69,20 @@ async function PayoutPeriods() {
   }
 
   const periods = toPeriodSummaries((data ?? []) as PeriodSummaryRow[]);
-  const isAdmin = profile.role === "admin";
+  // In "My accounts" an admin reads the page as a rep reads theirs.
+  const isAdmin = profile.role === "admin" && mine === null;
+  const notice = <AccountScopeNotice scope={scope} what="payout lines" />;
 
   if (periods.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
-        {isAdmin
-          ? "No residuals have been imported yet."
-          : "You have no residuals recorded yet."}
-      </p>
+      <div className="flex flex-col gap-3">
+        {notice}
+        <p className="text-sm text-muted-foreground">
+          {isAdmin
+            ? "No residuals have been imported yet."
+            : "You have no residuals recorded yet."}
+        </p>
+      </div>
     );
   }
 
@@ -91,6 +109,7 @@ async function PayoutPeriods() {
 
   return (
     <div className="flex flex-col gap-6">
+      {notice}
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard label="Periods" value={periods.length} />
         <StatCard
@@ -127,6 +146,7 @@ async function PayoutPeriods() {
             <TableHead>Residual income</TableHead>
             <TableHead>{isAdmin ? "Total payout" : "Your payout"}</TableHead>
             <TableHead>Figures</TableHead>
+            {mine !== null && <TableHead>Statement</TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -183,6 +203,17 @@ async function PayoutPeriods() {
                   </Link>
                 )}
               </TableCell>
+              {mine !== null && (
+                <TableCell>
+                  <Link
+                    href={`/payouts/${periodParam(period.period)}/summary/${mine}`}
+                    className="underline underline-offset-4"
+                    data-testid="my-statement-link"
+                  >
+                    My statement
+                  </Link>
+                </TableCell>
+              )}
             </TableRow>
           ))}
         </TableBody>
@@ -334,7 +365,7 @@ async function HeaderActions() {
   );
 }
 
-export default function PayoutsPage() {
+export default function PayoutsPage({ searchParams }: { searchParams: PayoutsSearchParams }) {
   return (
     <PageShell width="list">
       <PageHeader
@@ -353,7 +384,7 @@ export default function PayoutsPage() {
           <p className="text-sm text-muted-foreground">Loading payouts…</p>
         }
       >
-        <PayoutPeriods />
+        <PayoutPeriods searchParams={searchParams} />
       </Suspense>
 
       <Suspense fallback={null}>

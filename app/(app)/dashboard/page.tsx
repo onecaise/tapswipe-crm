@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { requireUser } from "@/lib/auth";
+import { getAccountScope } from "@/lib/account-scope-server";
+import { AccountScopeNotice } from "@/components/account-scope-notice";
 import { createClient } from "@/lib/supabase/server";
 import {
   DASHBOARD_TASK_LIMIT,
@@ -25,7 +27,12 @@ import { CityAccountsSearch } from "@/components/city-accounts-search";
 import { StatCard } from "@/components/stat-card";
 import { Badge } from "@/components/ui/badge";
 
-type DashboardSearchParams = { rep?: string | string[]; stage?: string | string[] };
+type DashboardSearchParams = {
+  rep?: string | string[];
+  stage?: string | string[];
+  /** "Everyone / My accounts" (lib/account-scope.ts); overrides the cookie. */
+  scope?: string | string[];
+};
 
 /**
  * The compact strip of five figures and the lead board under it (phase 3a of
@@ -51,15 +58,21 @@ async function DashboardOverview({
 }) {
   const profile = await requireUser();
   const isAdmin = profile.role === "admin";
-  const params: BoardParams = parseBoardParams(await searchParams, isAdmin);
+  const raw = await searchParams;
+  const params: BoardParams = parseBoardParams(raw, isAdmin);
+  // "My accounts": an admin's own book. A narrowing on top of RLS, the same
+  // argument ?rep= already is; the rep picker gives way to it while it is on.
+  const scope = await getAccountScope(raw.scope);
+  const rep = scope.ownerId ?? params.rep;
 
   // Siblings, so React renders them concurrently: the board's eight reads no
   // longer wait for dashboard_counts() to come back first. Still one Suspense
   // boundary, so the strip and the board appear together as before.
   return (
     <div className="flex flex-col gap-6">
-      <DashboardStripData rep={params.rep} />
-      <LeadBoard params={params} isAdmin={isAdmin} />
+      <AccountScopeNotice scope={scope} what="the merchants, leads and figures" />
+      <DashboardStripData rep={rep} />
+      <LeadBoard params={params} isAdmin={isAdmin} ownerId={scope.ownerId} />
     </div>
   );
 }

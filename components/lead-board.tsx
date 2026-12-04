@@ -22,13 +22,23 @@ import { Button } from "@/components/ui/button";
  * rep's board is their own leads and an admin's is everyone's (or one rep's,
  * from ?rep=). No agent filter in application code for a rep.
  */
-export async function LeadBoard({ params, isAdmin }: { params: BoardParams; isAdmin: boolean }) {
+export async function LeadBoard({
+  params,
+  isAdmin,
+  ownerId = null,
+}: {
+  params: BoardParams;
+  isAdmin: boolean;
+  /** An admin's "My accounts" narrowing (lib/account-scope.ts); wins over ?rep=. */
+  ownerId?: string | null;
+}) {
   const supabase = await createClient();
+  const filterRep = ownerId ?? params.rep;
 
   const column = (stage: string) => {
     // row-cap: ranged to one column page below
     let query = supabase.from("leads").select(BOARD_CARD_COLUMNS).eq("status", stage);
-    if (params.rep !== null) query = query.eq("agent_id", params.rep);
+    if (filterRep !== null) query = query.eq("agent_id", filterRep);
     return query
       .order("next_followup_date", { ascending: true, nullsFirst: false })
       .order("id", { ascending: false })
@@ -36,7 +46,7 @@ export async function LeadBoard({ params, isAdmin }: { params: BoardParams; isAd
   };
 
   const [countsResult, people, ...columns] = await Promise.all([
-    supabase.rpc("lead_board_counts", { agent_id_input: params.rep }),
+    supabase.rpc("lead_board_counts", { agent_id_input: filterRep }),
     isAdmin
       ? supabase.from("profiles").select("id, full_name, is_active").order("full_name")
       : Promise.resolve({ data: [] as { id: string; full_name: string; is_active: boolean }[], error: null }),
@@ -64,7 +74,7 @@ export async function LeadBoard({ params, isAdmin }: { params: BoardParams; isAd
         <h2 id="lead-board-heading" className="text-lg font-semibold">
           Leads
         </h2>
-        {isAdmin && (
+        {isAdmin && ownerId === null && (
           // A plain GET form, like the merchants filters: works without JS,
           // and the rep lives in the URL. The stage rides along for a phone.
           <form method="get" action="/dashboard" className="flex items-end gap-2">
@@ -95,10 +105,11 @@ export async function LeadBoard({ params, isAdmin }: { params: BoardParams; isAd
 
       <LeadBoardClient
         // A new board for a new rep filter; a refresh hands the same key new props.
-        key={params.rep ?? "all"}
+        key={filterRep ?? "all"}
         initial={{ columns: cards, counts }}
         params={params}
         isAdmin={isAdmin}
+        ownerId={ownerId}
         repNames={repNames}
         today={today}
       />
