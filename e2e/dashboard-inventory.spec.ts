@@ -42,7 +42,8 @@ test.describe("a rep's dashboard", () => {
     for (const label of ["Ghost sheets", "Unconverted leads", "Pre-apps", "Active merchants", "Open tickets"]) {
       await expect(page.getByTestId("dashboard-strip")).toContainText(label);
     }
-    await expect(page.getByRole("heading", { name: "Leads", level: 2 })).toBeVisible(); // 5
+    // 5: the same section, renamed by Part C to ISO Hub's "Sales pipeline".
+    await expect(page.getByRole("heading", { name: "Sales pipeline", level: 2 })).toBeVisible(); // 5
     for (const label of STAGES) await expect(column(page, label)).toBeVisible(); // 9
     const card = column(page, "New").getByRole("listitem").filter({ has: page.getByRole("link", { name: BOARD_FIXTURE.agent.new, exact: true }) });
     await expect(card.getByRole("link", { name: BOARD_FIXTURE.agent.new, exact: true })).toHaveAttribute("href", /\/leads\/\d+$/); // 10

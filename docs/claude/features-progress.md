@@ -48,4 +48,24 @@ Done:
   `tests/live/delete-drafts-lost.test.ts` (4), `e2e/delete-drafts-lost.spec.ts` (9, desktop + phone);
   nine existing RLS tests moved off the admin's direct delete.
 
-Next: Part C.
+## Part C — `dashboard-kpis`
+
+Migrations, in push order (all **local only**):
+
+7. `20261204140000_kpi_residual_months.sql` — `kpi_residual_months(uuid, text)`.
+8. `20261204141000_kpi_pre_app_months.sql` — `kpi_pre_app_months(uuid, text)`.
+9. `20261204142000_kpi_ticket_months.sql` — `kpi_ticket_months(uuid)`.
+
+No Edge Function.
+
+Done:
+- `docs/claude/dashboard-feature-inventory.md` + `e2e/dashboard-inventory.spec.ts` (written and run green
+  against the old dashboard first); `docs/design/dashboard-kpis.md`.
+- `lib/dashboard-kpis.ts`, `components/dashboard-kpis.tsx`, `kpi-card.tsx`, `sparkline.tsx`,
+  `dashboard-kpi-filters.tsx`, `pipeline-menu.tsx`; the board restyled (`lead-board.tsx`,
+  `lead-board-client.tsx`, `lib/lead-board.ts`).
+- Tests: `tests/rls/dashboard-kpis.test.ts` (8), `tests/unit/dashboard-kpis.test.ts` (14),
+  three new cases in `tests/unit/lead-board.test.ts`, `tests/live/dashboard-kpis.test.ts` (2),
+  `e2e/dashboard-kpis.spec.ts` (12), `e2e/dashboard-inventory.spec.ts` (12).
+
+Next: the full runs (hermetic, live after db reset, one full e2e, build), then CLAUDE.md counts.

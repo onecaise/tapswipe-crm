@@ -21,7 +21,7 @@ import {
   type DragStartEvent,
   type KeyboardCoordinateGetter,
 } from "@dnd-kit/core";
-import { ChevronDownIcon, GripVerticalIcon } from "lucide-react";
+import { CalendarIcon, ChevronDownIcon, GripVerticalIcon } from "lucide-react";
 
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -31,6 +31,7 @@ import {
   appendPage,
   boardHref,
   cardName,
+  initials,
   isOverdue,
   lostReasonProblem,
   moveCard,
@@ -43,6 +44,7 @@ import {
 import type { LeadStatus } from "@/lib/leads";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { STAGE_ACCENT } from "@/components/lead-board-stage-accent";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -432,26 +434,48 @@ function BoardColumn({
   return (
     <section
       ref={setNodeRef}
-      aria-labelledby={headingId}
+      // The region's name stays "Stage (count)": the stage name and the count
+      // pill are separate elements now, and every spec finds a column by it.
+      aria-label={`${stageLabel(stage)} (${count})`}
       data-stage={stage}
       className={cn(
-        "w-full shrink-0 flex-col gap-2 rounded-xl border bg-muted/40 p-2 md:w-60 md:snap-start",
+        "w-full shrink-0 flex-col gap-2 rounded-xl border border-t-4 bg-muted/30 p-2 md:w-60 md:snap-start",
+        STAGE_ACCENT[stage],
         hiddenOnPhone ? "hidden md:flex" : "flex",
         isOver && "border-foreground",
       )}
     >
-      <h3 id={headingId} className="px-1 pt-1 text-sm font-semibold">
-        {stageLabel(stage)} <span className="font-normal text-muted-foreground">({count})</span>
-      </h3>
+      <div className="flex items-center justify-between gap-2 px-1 pt-1">
+        <h3 id={headingId} className="truncate text-sm font-semibold">
+          {stageLabel(stage)}
+        </h3>
+        <span className="shrink-0 rounded-full bg-card px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground ring-1 ring-border" data-testid="stage-count">
+          {count}
+        </span>
+      </div>
       {cards.length === 0 ? (
-        <p className="px-1 pb-2 text-xs text-muted-foreground">No leads here.</p>
+        <p className="px-1 pb-2 text-sm text-muted-foreground">
+          <span aria-hidden>—</span>
+          <span className="sr-only">No leads here.</span>
+        </p>
       ) : (
         <ul className="flex flex-col gap-2">{children}</ul>
       )}
       {more > 0 && (
-        <Button type="button" variant="ghost" size="sm" className="min-h-11" disabled={loadingMore} onClick={onShowMore}>
-          {loadingMore ? "Loading…" : `Show ${Math.min(more, BOARD_PAGE_SIZE)} more`}
-        </Button>
+        <div className="flex items-center justify-between gap-2 px-1">
+          {/* "+N more" opens the Leads list at this stage; "Show N more"
+              loads the next 20 here, as it always has. */}
+          <Link
+            href={`/leads?status=${stage}`}
+            className="text-xs font-medium underline-offset-4 hover:underline"
+            aria-label={`${more} more ${stageLabel(stage)} leads in the Leads list`}
+          >
+            +{more} more
+          </Link>
+          <Button type="button" variant="ghost" size="sm" className="min-h-11" disabled={loadingMore} onClick={onShowMore}>
+            {loadingMore ? "Loading…" : `Show ${Math.min(more, BOARD_PAGE_SIZE)} more`}
+          </Button>
+        </div>
       )}
     </section>
   );
@@ -488,7 +512,7 @@ function BoardCardItem({
     <li
       ref={setNodeRef}
       data-card-id={card.id}
-      className={cn("rounded-lg border bg-card p-3 text-sm", isDragging && "opacity-50")}
+      className={cn("rounded-lg border bg-card p-3 text-sm shadow-sm", isDragging && "opacity-50")}
     >
       <div className="flex items-start gap-2">
         {/* The drag handle, from md only: a phone never drags (decision 12). */}
@@ -502,17 +526,37 @@ function BoardCardItem({
           <GripVerticalIcon size={16} aria-hidden />
         </button>
         <div className="min-w-0 flex-1">
-          <Link href={`/leads/${card.id}`} className="font-semibold underline-offset-4 hover:underline">
-            {name}
-          </Link>
+          <div className="flex items-start justify-between gap-2">
+            <Link href={`/leads/${card.id}`} className="min-w-0 break-words font-semibold underline-offset-4 hover:underline">
+              {name}
+            </Link>
+            {/* The owner, only when the viewer sees more than their own book
+                (an admin, everyone, no rep filter). Initials on screen, the
+                full name for a screen reader and on hover. */}
+            {repName && (
+              <span
+                className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-muted px-1 text-[10px] font-semibold text-muted-foreground"
+                title={repName}
+                data-testid="owner-chip"
+              >
+                <span aria-hidden>{initials(repName)}</span>
+                <span className="sr-only">{repName}</span>
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">{card.industry_vertical?.trim() || `Lead #${card.id}`}</p>
           {card.contact_name && <p className="text-muted-foreground">{card.contact_name}</p>}
-          {card.next_followup_date && (
-            <p className={cn("text-xs", overdue ? "text-destructive" : "text-muted-foreground")}>
-              {overdue ? "Overdue — " : "Follow up "}
-              {formatDate(card.next_followup_date)}
-            </p>
-          )}
-          {repName && <p className="text-xs text-muted-foreground">{repName}</p>}
+          <p
+            className={cn("mt-1 flex items-center gap-1 text-xs", overdue ? "text-destructive" : "text-muted-foreground")}
+            data-testid="card-status-line"
+          >
+            <CalendarIcon size={12} aria-hidden className="shrink-0" />
+            {card.next_followup_date
+              ? overdue
+                ? `Follow up · Overdue · ${formatDate(card.next_followup_date)}`
+                : `Follow up · ${formatDate(card.next_followup_date)}`
+              : stageLabel(stage)}
+          </p>
         </div>
       </div>
       <DropdownMenu>

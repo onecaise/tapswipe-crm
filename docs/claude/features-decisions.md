@@ -128,3 +128,46 @@ get it, whatever their agent number. The rule is one function,
    listed in the dialog; the conservative alternative is a one-line change.
 2. The spec named "pending" pre-apps; the schema has no such status. `submitted`
    is treated as pending (refused, like every non-draft).
+
+## Part C — KPI dashboard and the restyled pipeline
+
+- **The reference screenshots were missing** (`C:\Users\owen\iso-hub-export\ui-reference\`
+  does not exist), so the layout follows the written description only.
+- **Order on the page: header, My-accounts note, Sales pipeline, then the KPI
+  section** (filter row, "Data as of" line, eight cards), then the record strip,
+  tasks, missing-location callout and city search. ISO Hub puts the KPIs first;
+  here that pushed the board below the fold, and the board's drag specs (kept
+  exactly as built, per the request) drag at 1280×720 with no scroll, so they
+  failed. *Question:* if you want the KPIs on top, the fix is to let those specs
+  scroll the board into view first — a change to "their tests" that needs your
+  go-ahead.
+- **One Agent filter.** The KPI row's Agent select writes `?rep=`, the same
+  parameter as the board's Rep filter (kept, inventory #6), so cards, strip and
+  board always describe the same person. Hidden for reps and in My accounts.
+- **Default period: Last 3 months** — residuals arrive after the month, so "This
+  month" would usually open with empty residual cards.
+- **"Closed month" = a month with committed ledger lines**, paid or not.
+- **Approval rate is by submission month**: no decision date is stored.
+- **Open tickets = `status = 'open'`**, matching the strip; `pending` is not open.
+- **Revenue at risk**: the rule in `docs/design/dashboard-kpis.md` (more than 30%
+  below the prior three-month average, at a processor with data that month).
+  *Question:* is 30% / three months the threshold you want?
+- **Pipeline (cosmetic only).** One rounded card titled "Sales pipeline" (the
+  section that was headed "Leads"), a "…" menu of links (Leads list, overdue
+  follow-ups, new lead), "N open deals" (every stage but Lost), footer "Current as
+  of <today>". Columns: a 4px top border in brand red at a deeper tint as the stage
+  progresses (New 25% → Application sent 100%), neutral for Nurturing and Lost; the
+  name left and a count pill right; the region keeps its "Stage (n)" name. Cards:
+  DBA bold, an owner-initials chip (admins seeing everyone only; the full name is
+  in the chip for hover and screen readers), the industry (or "Lead #id") on line
+  two, the contact name, and a calendar status line ("Follow up · Overdue · date"
+  in the destructive colour, "Follow up · date", or the stage). Empty columns show
+  a dash (the words "No leads here." stay for screen readers).
+- **"+N more" and "Show N more" both stay**: the link opens the Leads list at that
+  stage (the requested behaviour); the button still loads the next 20 in place
+  (the existing feature and its test).
+- **Not built (no data):** estimated monthly volume anywhere in the pipeline; the
+  column subtitle's volume (empty columns show the dash); past-SLA tickets. See
+  `docs/design/dashboard-kpis.md`.
+- Before/after screenshots: `C:\Users\owen\tapswipe-screenshots\2026-12-04\`
+  (outside the repo).

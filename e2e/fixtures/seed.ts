@@ -4601,3 +4601,38 @@ export async function seedDeleteFixture(): Promise<Record<string, number>> {
   const otherDraft = await app(agent2, DELETE_FIXTURE.otherDraft);
   return { lostLead, lostLeadWithApp, openLead, draft, withApp, otherDraft };
 }
+
+/**
+ * Part C, the KPI cards: one month (far out, no other spec's) with known
+ * figures for the agent, agent2 and the admin, so "a rep sees only their own
+ * numbers" and the Agent filter are checked against fixed values.
+ */
+export const KPI_FIXTURE = {
+  midPrefix: "E2EKPI",
+  period: "2031-03-01",
+  query: "period=custom&from=2031-03-01&to=2031-03-31",
+  agent: { volume: 1000, residual: 123.45 },
+  agent2: { volume: 5000, residual: 500 },
+  admin: { volume: 2000, residual: 40 },
+} as const;
+
+export async function clearKpiFixture(): Promise<void> {
+  const { error } = await serviceClient().from("rep_payout_rows").delete().like("mid", `${KPI_FIXTURE.midPrefix}%`);
+  if (error) throw new Error(`kpi fixture: ${error.message}`);
+}
+
+export async function seedKpiFixture(): Promise<void> {
+  await clearKpiFixture();
+  const db = serviceClient();
+  const { data: people, error } = await db.from("profiles").select("id, email")
+    .in("email", [PERSONAS.admin.email, PERSONAS.agent.email, PERSONAS.agent2.email]);
+  if (error || (people ?? []).length !== 3) throw new Error(`kpi personas: ${error?.message}`);
+  const idOf = (email: string) => people!.find((p) => p.email === email)!.id as string;
+  const line = (who: "agent" | "agent2" | "admin", n: number) => ({
+    line_kind: "import", agent_id: idOf(PERSONAS[who].email), period: KPI_FIXTURE.period, processor: "TSYS",
+    mid: `${KPI_FIXTURE.midPrefix}${n}`, merchant_name: `E2E KPI ${who}`,
+    volume: KPI_FIXTURE[who].volume, residual_income: KPI_FIXTURE[who].residual, rep_split_pct: 50,
+  });
+  const { error: e } = await db.from("rep_payout_rows").insert([line("agent", 1), line("agent2", 2), line("admin", 3)]);
+  if (e) throw new Error(`kpi lines: ${e.message}`);
+}

@@ -7,12 +7,14 @@ import {
   BOARD_STAGES,
   countsFromRows,
   emptyColumns,
+  openDeals,
   type BoardCard,
   type BoardParams,
 } from "@/lib/lead-board";
 import { FilterSelect } from "@/components/filter-select";
 import { LeadBoardClient } from "@/components/lead-board-client";
 import { Button } from "@/components/ui/button";
+import { PipelineMenu } from "@/components/pipeline-menu";
 
 /**
  * The lead board's server half (phase 3a of
@@ -67,13 +69,28 @@ export async function LeadBoard({
   const profiles = (people.data ?? []) as { id: string; full_name: string; is_active: boolean }[];
   const repNames = Object.fromEntries(profiles.map((p) => [p.id, p.full_name]));
   const today = new Date().toISOString().slice(0, 10);
+  const deals = openDeals(counts);
 
+  // One rounded card, ISO Hub's structure in TapSwipe's tokens (Part C): the
+  // title and a "…" menu, the summary line, the columns, a footer. Cosmetic
+  // only -- every read, control and selector below is the board as built.
   return (
-    <section aria-labelledby="lead-board-heading" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2 id="lead-board-heading" className="text-lg font-semibold">
-          Leads
-        </h2>
+    <section
+      aria-labelledby="lead-board-heading"
+      className="flex flex-col gap-4 rounded-xl border bg-card p-4 sm:p-5"
+      data-testid="sales-pipeline"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-0.5">
+          <h2 id="lead-board-heading" className="text-lg font-semibold">
+            Sales pipeline
+          </h2>
+          {/* No "est. monthly volume": leads store no estimated volume. */}
+          <p className="text-sm text-muted-foreground" data-testid="pipeline-summary">
+            {deals} open {deals === 1 ? "deal" : "deals"}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
         {isAdmin && ownerId === null && (
           // A plain GET form, like the merchants filters: works without JS,
           // and the rep lives in the URL. The stage rides along for a phone.
@@ -92,6 +109,8 @@ export async function LeadBoard({
             </Button>
           </form>
         )}
+          <PipelineMenu />
+        </div>
       </div>
 
       {needsReview > 0 && (
@@ -113,6 +132,10 @@ export async function LeadBoard({
         repNames={repNames}
         today={today}
       />
+
+      <p className="border-t pt-3 text-xs text-muted-foreground" data-testid="pipeline-footer">
+        Current as of {new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${today}T00:00:00Z`))}
+      </p>
     </section>
   );
 }

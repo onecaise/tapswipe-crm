@@ -4,6 +4,9 @@ import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
 import { getAccountScope } from "@/lib/account-scope-server";
 import { AccountScopeNotice } from "@/components/account-scope-notice";
+import { DashboardKpis } from "@/components/dashboard-kpis";
+import { parseKpiParams } from "@/lib/dashboard-kpis";
+import { loadProcessors } from "@/lib/processors";
 import { createClient } from "@/lib/supabase/server";
 import {
   DASHBOARD_TASK_LIMIT,
@@ -32,6 +35,12 @@ type DashboardSearchParams = {
   stage?: string | string[];
   /** "Everyone / My accounts" (lib/account-scope.ts); overrides the cookie. */
   scope?: string | string[];
+  /** The KPI filter row (lib/dashboard-kpis.ts). */
+  period?: string | string[];
+  from?: string | string[];
+  to?: string | string[];
+  compare?: string | string[];
+  processor?: string | string[];
 };
 
 /**
@@ -65,14 +74,40 @@ async function DashboardOverview({
   const scope = await getAccountScope(raw.scope);
   const rep = scope.ownerId ?? params.rep;
 
+  // The KPI row's options: processors for everyone, the Agent list for an
+  // admin in Everyone mode (the same ?rep= the board's Rep filter writes).
+  const supabase = await createClient();
+  const [processors, people] = await Promise.all([
+    loadProcessors(supabase),
+    isAdmin && scope.ownerId === null
+      ? supabase.from("profiles").select("id, full_name").eq("is_active", true).order("full_name")
+      : Promise.resolve({ data: null }),
+  ]);
+  const kpiParams = parseKpiParams(raw, processors.map((p) => p.code));
+  const agents = people.data
+    ? (people.data as { id: string; full_name: string }[]).map((p) => ({ value: p.id, label: p.full_name }))
+    : null;
+
   // Siblings, so React renders them concurrently: the board's eight reads no
   // longer wait for dashboard_counts() to come back first. Still one Suspense
   // boundary, so the strip and the board appear together as before.
   return (
     <div className="flex flex-col gap-6">
       <AccountScopeNotice scope={scope} what="the merchants, leads and figures" />
-      <DashboardStripData rep={rep} />
+      {/* The pipeline first, the KPI section under it: the board's drag
+          specs (kept exactly as built) drag at a 1280x720 viewport with no
+          scroll, so the board has to start above that fold. See
+          docs/claude/features-decisions.md, Part C. */}
       <LeadBoard params={params} isAdmin={isAdmin} ownerId={scope.ownerId} />
+      <DashboardKpis
+        params={kpiParams}
+        agent={rep}
+        agents={agents}
+        processors={processors.map((p) => ({ value: p.code, label: p.label }))}
+        stage={params.stage}
+        today={new Date().toISOString().slice(0, 10)}
+      />
+      <DashboardStripData rep={rep} />
     </div>
   );
 }

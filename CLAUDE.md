@@ -247,6 +247,7 @@ Everything below was moved verbatim out of this file; one line each.
 - `docs/design/merchants-and-dashboard.md` — the merchants list (paging, sort, filters, admin bulk actions), the tabbed merchant page and the dashboard lead board: the design, the owner's 24 Nov 2026 decisions and deploy rules, and the phases (1a built: the `merchant_list` view).
 - `docs/design/intake-and-reports.md` — the intake, MID-based residual import, overrides and reports memo: Owen's binding decisions, the phased build plan and every phase's build notes.
 - `docs/design/override-funding.md` — an override paid from the owner's side or the company's share: the design, the invariant to the cent, the existing-data change (91 to company, Lamar stays owner), the ISO Hub reconciliation, and what was built.
+- `docs/design/dashboard-kpis.md` — the dashboard's eight KPI cards (Dec 2026): each formula, source and month, the Revenue-at-risk rule, the three invoker aggregates, and what could not be built with the data it would need.
 - `docs/design/payouts-month-page.md` — the monthly payout page redesign (30 Nov 2026): one row per rep, overrides in collapsed groups with tags, the processor-month actions in the header, and the acceptance spec that holds it to master's figures.
 - `docs/tapswipe_crm_master_plan.md` — product master plan.
 

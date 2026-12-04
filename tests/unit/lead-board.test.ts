@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { STAGE_ACCENT } from "@/components/lead-board-stage-accent";
+
 import {
   BOARD_PAGE_SIZE,
+  initials,
+  openDeals,
   BOARD_STAGES,
   appendPage,
   boardHref,
@@ -25,7 +29,7 @@ import {
  */
 
 const card = (id: number, status: string, date: string | null = null): BoardCard => ({
-  id, agent_id: "a", dba: `Lead ${id}`, contact_name: null, next_followup_date: date, status, updated_at: null,
+  id, agent_id: "a", dba: `Lead ${id}`, contact_name: null, industry_vertical: null, next_followup_date: date, status, updated_at: null,
 });
 
 function board(): BoardState {
@@ -118,5 +122,25 @@ describe("small rules", () => {
     expect(isOverdue("2026-11-24", "2026-11-25")).toBe(true);
     expect(isOverdue("2026-11-25", "2026-11-25")).toBe(false);
     expect(isOverdue(null, "2026-11-25")).toBe(false);
+  });
+});
+
+describe("the Sales pipeline card's cosmetics (Part C)", () => {
+  it("initials: two names, one name, none", () => {
+    expect(initials("Wesley Q. Sides")).toBe("WS");
+    expect(initials("Owen")).toBe("OW");
+    expect(initials("  ")).toBe("?");
+    expect(initials(null)).toBe("?");
+  });
+
+  it("open deals are every stage but Lost", () => {
+    const counts = { new: 2, contacted: 1, qualified: 0, proposal_sent: 3, application_sent: 1, nurturing: 4, lost: 9 };
+    expect(openDeals(counts)).toBe(11);
+  });
+
+  it("every stage has a top-border tint, from tokens only", () => {
+    for (const stage of BOARD_STAGES) {
+      expect(STAGE_ACCENT[stage]).toMatch(/^border-t-(primary|muted-foreground|border)(\/\d+)?$/);
+    }
   });
 });

@@ -19,13 +19,15 @@ export const BOARD_PAGE_SIZE = 20;
 export const BOARD_STAGES = LEAD_STATUSES;
 
 /** The columns a board read asks for. */
-export const BOARD_CARD_COLUMNS = "id, agent_id, dba, contact_name, next_followup_date, status, updated_at";
+export const BOARD_CARD_COLUMNS = "id, agent_id, dba, contact_name, industry_vertical, next_followup_date, status, updated_at";
 
 export type BoardCard = {
   id: number;
   agent_id: string;
   dba: string | null;
   contact_name: string | null;
+  /** The card's second line (Part C). There is no estimated volume on a lead. */
+  industry_vertical: string | null;
   next_followup_date: string | null;
   status: string;
   updated_at: string | null;
@@ -160,6 +162,19 @@ export function lostReasonProblem(reason: string): string | null {
   if (trimmed === "") return "Say why the lead was lost.";
   if (trimmed.length > 1000) return "Keep the reason to 1000 characters.";
   return null;
+}
+
+/** Open deals: every lead on a stage but Lost. */
+export function openDeals(counts: Record<LeadStatus, number>): number {
+  return BOARD_STAGES.filter((s) => s !== "lost").reduce((a, s) => a + counts[s], 0);
+}
+
+/** "Jane Q. Rep" -> "JR"; one name -> its first two letters; nothing -> "?". */
+export function initials(name: string | null | undefined): string {
+  const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts.at(-1)![0]).toUpperCase();
 }
 
 /** "2026-11-24" is before today (local calendar). */
