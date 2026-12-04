@@ -68,4 +68,10 @@ Done:
   three new cases in `tests/unit/lead-board.test.ts`, `tests/live/dashboard-kpis.test.ts` (2),
   `e2e/dashboard-kpis.spec.ts` (12), `e2e/dashboard-inventory.spec.ts` (12).
 
-Next: the full runs (hermetic, live after db reset, one full e2e, build), then CLAUDE.md counts.
+Final runs (4 Dec 2026, on `dashboard-kpis`): hermetic 3370 / 150 files; live (after `db reset`) 416, 0 skipped;
+full e2e 519: 516 passed, 3 failed and re-run alone green (Manage Users 1024px flake; a local-stack 502 on
+`/payouts` in `payouts-row-cap`; a real 559px sideways scroll on the dashboard, fixed in `1f4a086`);
+`npm run build`, `tsc`, `lint` pass. CLAUDE.md counts updated.
+
+Not done: nothing pushed, linked or deployed. To ship: push the nine migrations above in order (dev, then
+prod per `docs/claude/hosted-projects-and-deployment.md`); no Edge Function changes in any part.
