@@ -19635,6 +19635,127 @@ revoke all on function payout_period_summary() from anon;
 grant execute on function payout_period_summary() to authenticated, service_role;
 
 -- =====================================================================
+-- THE TOP SEARCH BOX'S USERS GROUP: search_users() (20261204121000) —
+-- Part A of docs/claude/features-progress.md.
+--
+-- Matches docs/tapswipe_crm_schema.sql, which was updated first.
+--
+-- search_users(query_input, limit_input) finds people by name, email or
+-- agent number, for an admin to open that person's residual report.
+--
+--   * SECURITY INVOKER (the default, stated). Two locks, both the caller's:
+--       - `(select is_admin())` in the WHERE: anyone else gets no rows at
+--         all, not even their own profile -- a rep has no Users group;
+--       - the profiles select policy underneath (own row, or admin).
+--     It reads nothing a caller's own `select ... from profiles` could not.
+--     tests/rls/search-users.test.ts asserts prosecdef is false.
+--   * is_admin() is wrapped in (select ...) so it is evaluated once per
+--     query, not once per profile row.
+--   * The same two-character floor and LIKE escaping as search_crm.
+--   * Returns id, name, email, agent number, role and is_active only:
+--     never territory, manager, legal names or split rate.
+--   * search_path pinned; revoke from PUBLIC and anon; EXECUTE for
+--     authenticated and service_role.
+-- =====================================================================
+create function search_users(query_input text, limit_input int default 5)
+returns table (
+  user_id uuid,
+  full_name text,
+  email text,
+  agent_number text,
+  role text,
+  is_active boolean
+)
+language sql
+stable
+security invoker
+set search_path = public, pg_temp
+as $$
+  with term as (
+    select
+      '%' || replace(replace(replace(btrim(query_input), '\', '\\'), '%', '\%'), '_', '\_') || '%' as pattern,
+      length(btrim(coalesce(query_input, ''))) as term_length
+  )
+  select p.id, p.full_name, p.email, p.agent_number, p.role, p.is_active
+    from public.profiles p, term t
+   where (select public.is_admin())
+     and t.term_length >= 2
+     and (p.full_name ilike t.pattern
+       or p.email ilike t.pattern
+       or p.agent_number ilike t.pattern)
+   order by p.full_name, p.id
+   limit greatest(coalesce(limit_input, 5), 0);
+$$;
+
+revoke all on function search_users(text, int) from public;
+revoke all on function search_users(text, int) from anon;
+grant execute on function search_users(text, int) to authenticated, service_role;
+
+-- =====================================================================
+-- ONE PERSON'S PAYOUT MONTHS: agent_payout_summary(uuid) (20261204122000)
+-- — Part A of docs/claude/features-progress.md: an admin's "My accounts"
+-- payouts index, and the residual report a Users search result opens.
+--
+-- Matches docs/tapswipe_crm_schema.sql, which was updated first.
+--
+-- payout_period_summary() narrowed to one agent_id: one row per month in
+-- which that person has a ledger line, with the same figures, summed here
+-- (never pulled into the app: PostgREST's 1,000-row cap,
+-- docs/claude/row-cap-sweep.md).
+--
+--   * SECURITY INVOKER (the default, stated): the caller's own
+--     rep_payout_rows policy scopes every sum FIRST, and agent_id_input is
+--     ANDed with it. An admin gets that person's months; a rep gets their
+--     own months for their own id and NOTHING for anyone else's -- it can
+--     only narrow. tests/rls/agent-payout-summary.test.ts asserts
+--     prosecdef is false.
+--   * A line belongs to the person whose agent_id it carries, exactly as
+--     the per-agent statement (/payouts/<month>/summary/<agent>) reads it:
+--     a shared-account partner's line is on the partner's months, an
+--     override credit on the recipient's.
+--   * Figures as payout_period_summary(): rows / adjustments / overrides
+--     counts, import-line volume and residual_income, rep_payout over every
+--     line, unfilled import lines. numeric, unrounded.
+--   * A null agent_id_input matches nothing.
+--   * search_path pinned; revoke from PUBLIC and anon; EXECUTE for
+--     authenticated and service_role.
+-- =====================================================================
+create function agent_payout_summary(agent_id_input uuid)
+returns table (
+  period date,
+  rows bigint,
+  adjustments bigint,
+  overrides bigint,
+  volume numeric,
+  residual_income numeric,
+  rep_payout numeric,
+  unfilled bigint
+)
+language sql
+stable
+security invoker
+set search_path = public, pg_temp
+as $$
+  select r.period,
+         count(*) filter (where r.line_kind not in ('adjustment', 'override')),
+         count(*) filter (where r.line_kind = 'adjustment'),
+         count(*) filter (where r.line_kind = 'override'),
+         coalesce(sum(r.volume) filter (where r.line_kind not in ('adjustment', 'override')), 0),
+         coalesce(sum(r.residual_income) filter (where r.line_kind not in ('adjustment', 'override')), 0),
+         coalesce(sum(r.rep_payout), 0),
+         count(*) filter (where r.line_kind not in ('adjustment', 'override')
+                            and (r.residual_income is null or r.rep_split_pct is null))
+    from rep_payout_rows r
+   where r.agent_id = agent_id_input
+   group by r.period
+   order by r.period desc;
+$$;
+
+revoke all on function agent_payout_summary(uuid) from public;
+revoke all on function agent_payout_summary(uuid) from anon;
+grant execute on function agent_payout_summary(uuid) to authenticated, service_role;
+
+-- =====================================================================
 -- GHOST SHEET CONVERSION — Tier 2. Plain function, NOT security definer:
 -- the caller owns both rows, so letting their own RLS scope the reads and
 -- writes is safer than re-implementing the ownership check by hand. One
@@ -19910,8 +20031,19 @@ grant execute on function dashboard_counts(uuid, uuid, text, text, date, date)
 --
 -- limit_input is per record kind, not overall, so one noisy table cannot
 -- crowd the others out of the list.
+--
+-- owner_id_input (20261204120000): an admin's "My accounts" narrowing to
+-- their own records. ANDed with the policies, so it can only narrow; a rep
+-- naming anyone else gets nothing. Re-created (drop + create), not
+-- overloaded, so a two-argument call stays unambiguous.
 -- =====================================================================
-create or replace function search_crm(query_input text, limit_input int default 5)
+drop function if exists search_crm(text, int);
+
+create function search_crm(
+  query_input text,
+  limit_input int default 5,
+  owner_id_input uuid default null
+)
 returns table (
   kind text,
   record_id int,
@@ -19920,14 +20052,20 @@ returns table (
 )
 language sql
 stable
+security invoker
+set search_path = public, pg_temp
 as $$
   with term as (
     select
       '%' ||
-      -- Backslash first: escaping it after adding the others would escape the
-      -- backslashes this very expression introduces.
+      -- Backslash first: escaping it after the others would re-escape the
+      -- backslashes this expression just introduced. ILIKE treats \ as its
+      -- escape character, so a rep typing '%' searches for a percent sign
+      -- instead of matching every row they can see.
       replace(replace(replace(btrim(query_input), '\', '\\'), '%', '\%'), '_', '\_')
       || '%' as pattern,
+      -- Below two characters the function returns nothing, so an empty or
+      -- single-keystroke query doesn't select the caller's whole book.
       length(btrim(coalesce(query_input, ''))) as term_length
   ),
   hits as (
@@ -19937,6 +20075,7 @@ as $$
              l.contact_name as subtitle
         from public.leads l, term t
        where t.term_length >= 2
+         and (owner_id_input is null or l.agent_id = owner_id_input)
          and (l.dba ilike t.pattern
            or l.contact_name ilike t.pattern
            or l.contact_phone ilike t.pattern
@@ -19952,6 +20091,7 @@ as $$
              coalesce(p.legal_business_name, p.contact_name) as subtitle
         from public.pre_apps p, term t
        where t.term_length >= 2
+         and (owner_id_input is null or p.agent_id = owner_id_input)
          and (p.dba_name ilike t.pattern
            or p.legal_business_name ilike t.pattern
            or p.contact_name ilike t.pattern
@@ -19966,6 +20106,7 @@ as $$
              coalesce(m.legal_business_name, m.mid) as subtitle
         from public.merchants m, term t
        where t.term_length >= 2
+         and (owner_id_input is null or m.agent_id = owner_id_input)
          and (m.dba ilike t.pattern
            or m.legal_business_name ilike t.pattern
            or m.mid ilike t.pattern)
@@ -19979,6 +20120,7 @@ as $$
              g.contact_name as subtitle
         from public.ghost_sheets g, term t
        where t.term_length >= 2
+         and (owner_id_input is null or g.agent_id = owner_id_input)
          and (g.dba ilike t.pattern
            or g.contact_name ilike t.pattern
            or g.contact_phone ilike t.pattern)
@@ -19992,6 +20134,7 @@ as $$
              coalesce(s.category, s.serial_number_imei) as subtitle
         from public.support_tickets s, term t
        where t.term_length >= 2
+         and (owner_id_input is null or s.agent_id = owner_id_input)
          and (s.subject ilike t.pattern
            or s.serial_number_imei ilike t.pattern
            or s.category ilike t.pattern)
@@ -20004,8 +20147,9 @@ as $$
    order by h.rank, h.title;
 $$;
 
-revoke all on function search_crm(text, int) from public;
-grant execute on function search_crm(text, int) to authenticated, service_role;
+revoke all on function search_crm(text, int, uuid) from public;
+revoke all on function search_crm(text, int, uuid) from anon;
+grant execute on function search_crm(text, int, uuid) to authenticated, service_role;
 
 -- =====================================================================
 -- DUPLICATE DETECTION — Tier 2, and the MIRROR of search_crm above.

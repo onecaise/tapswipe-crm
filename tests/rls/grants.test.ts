@@ -705,6 +705,11 @@ describe("grant surface after all migrations", () => {
       // The payouts index's month totals (20261201120000): invoker, read-only,
       // the ledger policy is its authorization -- still no anon EXECUTE.
       "public.payout_period_summary()",
+      // Part A, admins who own accounts (20261204120000-122000): all three
+      // invoker; search_users also returns nothing to a non-admin.
+      "public.search_crm(text, int, uuid)",
+      "public.search_users(text, int)",
+      "public.agent_payout_summary(uuid)",
     ]) {
       expect(
         await canExecute(db, "anon", signature),

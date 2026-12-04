@@ -75,6 +75,9 @@ function's own test.
 | `lead_board_counts(uuid)` | `20261125170000_lead_board_counts.sql` | **invoker** | the caller's `leads` policy | `tests/rls/lead-board.test.ts` |
 | `move_lead_to_lost(int, text, text)` | `20261125180000_move_lead_to_lost.sql` | **invoker** | the caller's `leads` and `notes` policies | `tests/rls/move-lead-to-lost.test.ts`, `tests/live/lead-board.test.ts` |
 | `payout_period_summary()` | `20261201120000_payout_period_summary.sql` (**not applied anywhere yet**) | **invoker**, read-only (`stable`, `sql`) | the caller's `rep_payout_rows` policy | `tests/rls/payout-period-summary.test.ts`, `tests/live/payout-period-summary.test.ts` |
+| `search_crm(text, int, uuid)` | `20261204120000_search_crm_owner_filter.sql` (re-created with a third argument; **not applied anywhere yet**) | **invoker**, read-only | the caller's policies on the five tables; the owner argument only narrows | `tests/rls/dashboard-and-search.test.ts`, `tests/rls/admin-as-agent.test.ts` |
+| `search_users(text, int)` | `20261204121000_search_users.sql` (**not applied anywhere yet**) | **invoker**, read-only | `(select is_admin())` in its WHERE, then the `profiles` policy | `tests/rls/admin-as-agent.test.ts` |
+| `agent_payout_summary(uuid)` | `20261204122000_agent_payout_summary.sql` (**not applied anywhere yet**) | **invoker**, read-only | the caller's `rep_payout_rows` policy, ANDed with the agent | `tests/rls/admin-as-agent.test.ts` |
 
 ## Does any table rely on an automatic grant?
 

@@ -313,7 +313,9 @@ describe("both functions are locked down like every other RPC", () => {
   // which every assertion above exercises through the defaults.
   const SIGNATURES = [
     "dashboard_counts(uuid, uuid, text, text, date, date)",
-    "search_crm(text, int)",
+    // A third argument since 20261204120000: an admin's "My accounts"
+    // owner. Dropped and re-created, so the two-argument signature is gone.
+    "search_crm(text, int, uuid)",
   ];
 
   it("is not executable by anon", async () => {
