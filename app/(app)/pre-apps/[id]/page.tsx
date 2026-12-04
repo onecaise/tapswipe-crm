@@ -25,6 +25,8 @@ import { PreAppSensitiveData } from "@/components/pre-app-sensitive-data";
 import { Callout } from "@/components/callout";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { RecordDeleteButton } from "@/components/record-delete-button";
+import { canOfferDelete } from "@/lib/record-delete";
 
 async function PreAppDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -121,12 +123,19 @@ async function PreAppDetail({ params }: { params: Promise<{ id: string }> }) {
         subtitle={formatText(preApp.legal_business_name)}
         action={
           canEdit ? (
-            <Button asChild size="sm">
-              <Link href={`/pre-apps/${preApp.id}/edit?step=business`}>
-                <PencilIcon size={16} />
-                Edit
-              </Link>
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button asChild size="sm">
+                <Link href={`/pre-apps/${preApp.id}/edit?step=business`}>
+                  <PencilIcon size={16} />
+                  Edit
+                </Link>
+              </Button>
+              {/* A draft only, its owner or an admin (Part B); the audited
+                  delete_draft_pre_app() is the rule. */}
+              {canOfferDelete("pre_app", preApp, profile) && (
+                <RecordDeleteButton kind="pre_app" id={preApp.id} afterDelete="/pre-apps" />
+              )}
+            </div>
           ) : (
             // Reps lose write access the moment it leaves draft. Saying so beats
             // a missing button they'd otherwise read as a bug. The enforcing

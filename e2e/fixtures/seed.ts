@@ -4540,3 +4540,64 @@ export async function seedScopeFixture(): Promise<{ adminId: string; agentId: st
   if (lineError) throw new Error(`scope lines: ${lineError.message}`);
   return { adminId, agentId };
 }
+
+/**
+ * Part B, deleting a draft pre-app or a lost lead: the agent's lost lead, a
+ * lost lead with a pre-app (refused), an open lead (no Delete), a draft, and
+ * agent2's draft for the admin to delete. (A submitted pre-app needs the
+ * state machine's transition flag, which a service client cannot set; the
+ * refusal for every non-draft status is pinned in tests/rls and tests/live.) All named with the prefix so the
+ * spec can clean up after itself even when a delete did not happen.
+ */
+export const DELETE_FIXTURE = {
+  prefix: "E2E Delete",
+  lostLead: "E2E Delete Lost Lead",
+  lostLeadWithApp: "E2E Delete Lost With App",
+  openLead: "E2E Delete Open Lead",
+  draft: "E2E Delete Draft",
+  otherDraft: "E2E Delete Other Draft",
+} as const;
+
+export async function clearDeleteFixture(): Promise<void> {
+  const db = serviceClient();
+  await db.from("pre_apps").delete().like("dba_name", `${DELETE_FIXTURE.prefix}%`);
+  const { data } = await db.from("leads").select("id").like("dba", `${DELETE_FIXTURE.prefix}%`);
+  const ids = (data ?? []).map((r) => r.id as number);
+  if (ids.length > 0) {
+    await db.from("notes").delete().eq("owner_type", "lead").in("owner_id", ids);
+    await db.from("leads").delete().in("id", ids);
+  }
+  await db.from("audit_log").delete().in("action", ["lead_deleted", "pre_app_deleted"]);
+}
+
+export async function seedDeleteFixture(): Promise<Record<string, number>> {
+  await clearDeleteFixture();
+  const db = serviceClient();
+  const { data: people, error } = await db.from("profiles").select("id, email")
+    .in("email", [PERSONAS.agent.email, PERSONAS.agent2.email]);
+  if (error || (people ?? []).length !== 2) throw new Error(`delete personas: ${error?.message}`);
+  const agent = people!.find((p) => p.email === PERSONAS.agent.email)!.id as string;
+  const agent2 = people!.find((p) => p.email === PERSONAS.agent2.email)!.id as string;
+  const lead = async (dba: string, status: string) => {
+    const { data, error: e } = await db.from("leads")
+      .insert({ agent_id: agent, dba, status, lost_reason: status === "lost" ? "Chose another processor" : null })
+      .select("id").single();
+    if (e || !data) throw new Error(`delete lead ${dba}: ${e?.message}`);
+    return data.id as number;
+  };
+  const app = async (owner: string, name: string, leadId: number | null = null) => {
+    const { data, error: e } = await db.from("pre_apps")
+      .insert({ agent_id: owner, dba_name: name, legal_business_name: `${name} LLC`, lead_id: leadId })
+      .select("id").single();
+    if (e || !data) throw new Error(`delete pre-app ${name}: ${e?.message}`);
+    return data.id as number;
+  };
+  const lostLead = await lead(DELETE_FIXTURE.lostLead, "lost");
+  const lostLeadWithApp = await lead(DELETE_FIXTURE.lostLeadWithApp, "lost");
+  const openLead = await lead(DELETE_FIXTURE.openLead, "contacted");
+  await db.from("notes").insert({ agent_id: agent, owner_type: "lead", owner_id: lostLead, body: "E2E delete note" });
+  const draft = await app(agent, DELETE_FIXTURE.draft);
+  const withApp = await app(agent, `${DELETE_FIXTURE.prefix} App For Lead`, lostLeadWithApp);
+  const otherDraft = await app(agent2, DELETE_FIXTURE.otherDraft);
+  return { lostLead, lostLeadWithApp, openLead, draft, withApp, otherDraft };
+}

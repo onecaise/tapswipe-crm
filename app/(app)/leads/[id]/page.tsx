@@ -39,6 +39,8 @@ import { RecordProposals } from "@/components/record-proposals";
 import { TasksPanel } from "@/components/tasks-panel";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { RecordDeleteButton } from "@/components/record-delete-button";
+import { canOfferDelete } from "@/lib/record-delete";
 
 function Field({
   label,
@@ -231,6 +233,12 @@ async function LeadDetail({ params }: { params: Promise<{ id: string }> }) {
                 Edit
               </Link>
             </Button>
+            {/* A lost lead only, its owner or an admin (Part B). The audited
+                delete_lost_lead() decides; a lead with a pre-app is refused
+                there, in the dialog. */}
+            {canOfferDelete("lead", lead, profile) && (
+              <RecordDeleteButton kind="lead" id={lead.id} afterDelete="/leads" />
+            )}
           </div>
         }
       >

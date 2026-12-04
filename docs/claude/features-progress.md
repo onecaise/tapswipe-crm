@@ -31,4 +31,21 @@ Done:
   `tests/live/admin-as-agent.test.ts` (7), `e2e/admin-as-agent.spec.ts` (14, desktop + phone + rep).
   Hermetic suite 3323 / 146 files after Part A.
 
-Next: Part B.
+## Part B — `delete-drafts-lost`
+
+Migrations, in push order (all **local only**):
+
+4. `20261204130000_leads_pre_apps_no_client_delete.sql` — revoke DELETE on `leads`, `pre_apps` from authenticated; drop the two admin delete policies.
+5. `20261204131000_delete_draft_pre_app.sql` — `delete_draft_pre_app(int, boolean)`.
+6. `20261204132000_delete_lost_lead.sql` — `delete_lost_lead(int, boolean)`.
+
+No Edge Function (no current pre-app/lead uploads; legacy files refuse the delete).
+
+Done:
+- Schema doc, migrations, grants inventory, anon list; `lib/record-delete.ts`,
+  `components/record-delete-button.tsx`, Delete on `/leads/[id]` and `/pre-apps/[id]`.
+- Tests: `tests/rls/delete-drafts-lost.test.ts` (18), `tests/unit/record-delete.test.ts` (4),
+  `tests/live/delete-drafts-lost.test.ts` (4), `e2e/delete-drafts-lost.spec.ts` (9, desktop + phone);
+  nine existing RLS tests moved off the admin's direct delete.
+
+Next: Part C.

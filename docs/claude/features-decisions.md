@@ -72,3 +72,59 @@ get it, whatever their agent number. The rule is one function,
    locks everyone out (2026-09-02). A failure here only hides the switch.
 5. The e2e admin persona has an agent number (9001), so it now has the switch in
    every spec; its default is Everyone, so no other spec's view changed.
+
+## Part B — deleting draft pre-apps and lost leads
+
+- **Two `security definer` functions are the only delete path**:
+  `delete_draft_pre_app(id, apply)` and `delete_lost_lead(id, apply)`. Definer is
+  justified: a rep holds no DELETE on either table, notes are append-only (no
+  client delete), `audit_log` has no client insert, and the four `*_secrets`
+  tables have no grant at all. Guard first: an admin, or an **active** rep who
+  owns the row; anyone else — another rep, a deactivated rep, no session — gets
+  "not found" (P0002), the same answer as an id that does not exist.
+- **The client DELETE on `leads` and `pre_apps` is revoked** (`20261204130000`)
+  and the two "admin delete only" policies dropped. Before this an admin could
+  delete any lead or pre-app — submitted, approved, live — straight from
+  PostgREST. "Nobody can delete a non-draft pre-app or a non-lost lead" is now
+  true at the grant, for admins too. Nine existing tests that used an admin's
+  direct delete to exercise an FK now delete as the platform; two that asserted
+  "a rep's delete is a silent no-op" now expect the permission error.
+- **Preview, then apply.** `apply = false` (the default) runs every rule and
+  returns what would be removed, counted by the database; the confirm dialog
+  lists it. Counting in the browser would understate it: a rep cannot see a note
+  an admin wrote on their record. Only `apply = true` deletes.
+- **What goes.** Draft pre-app: the row, its owners / terminal / business profile,
+  all four encrypted secrets tables (by FK cascade), and its notes and tasks.
+  Lost lead: the row, its notes and tasks, its proposals (quotes and their lines,
+  by cascade — a quote belongs to at most one record) and its marketing-material
+  send history. A ghost sheet the lead came from is **kept** and reads as
+  unconverted again (its FK is `on delete set null`).
+- **Refused, with what to do:** any status but draft / lost (admins too); a
+  merchant pointing at the pre-app; a lead with any pre-app ("delete the draft
+  pre-app first"; a submitted or approved one is the lead's record of the win and
+  keeps it — this also covers "a lead with a merchant", which comes from a
+  pre-app); legacy `documents` rows on either record.
+- **Audit.** One `audit_log` row written before the delete (no exception handler:
+  fails closed), action `pre_app_deleted` / `lead_deleted`, `row_id` the id,
+  `detail` = kind, id, name, owner name and id, status at deletion, counts. Who
+  and when are `actor_id` / `created_at`. Nothing from the secrets, the owners,
+  the banking profile, contact details or the Lost reason is copied. An admin's
+  delete of a rep's record also gets `log_cross_agent_change()`'s id-only rows.
+- **Storage: nothing to remove, so no Edge Function.** Pre-apps and leads have no
+  upload path today; the only files ever attached to them are in the legacy
+  `documents` table/bucket, closed since `20261013121000` (CLAUDE.md: do not
+  reopen). Removing those objects would need a service-role Edge Function and
+  would reopen a write path to a closed table, so a record that still has legacy
+  files is **refused** instead, with a message. *Question:* do any exist on prod?
+  (`select owner_type, count(*) from documents where owner_type in ('lead','pre_app') group by 1`.)
+  If so, decide whether to build that function or clear them by hand.
+- No bulk delete. The Delete button appears on the lead page (lost, owner or
+  admin) and the pre-app page (draft, owner or admin); the function is the rule.
+
+### Questions (Part B)
+
+1. Should deleting a lost lead keep its **proposals** instead (and refuse while
+   any exist)? Built as "removes them", since they cascade from the lead and are
+   listed in the dialog; the conservative alternative is a one-line change.
+2. The spec named "pending" pre-apps; the schema has no such status. `submitted`
+   is treated as pending (refused, like every non-draft).
