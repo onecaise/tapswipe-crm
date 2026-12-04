@@ -439,7 +439,11 @@ function BoardColumn({
       aria-label={`${stageLabel(stage)} (${count})`}
       data-stage={stage}
       className={cn(
-        "w-full shrink-0 flex-col gap-2 rounded-xl border border-t-4 bg-muted/30 p-2 md:w-60 md:snap-start",
+        // relative: the sr-only text inside ("No leads here.", an owner's
+        // name) is absolutely positioned, and without a positioned column its
+        // containing block sat outside the board's scroll box, so a column
+        // scrolled out of view widened the whole page (ui-cleanup.spec).
+        "relative w-full shrink-0 flex-col gap-2 rounded-xl border border-t-4 bg-muted/30 p-2 md:w-60 md:snap-start",
         STAGE_ACCENT[stage],
         hiddenOnPhone ? "hidden md:flex" : "flex",
         isOver && "border-foreground",
