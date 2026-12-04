@@ -240,6 +240,8 @@ Everything below was moved verbatim out of this file; one line each.
 - `docs/claude/row-cap-sweep.md` — PostgREST's silent 1,000-row cap: every large read in `app/`/`lib/`/`components/`, which were wrong, the fixes (`payout_period_summary()`, `lib/fetch-all.ts`), the guard test, before/after figures, what to check on prod, and the unfixed `export-report`.
 - `docs/claude/deploy-batch-1.md`, `docs/claude/deploy-residuals.md` — deploy plans, dev then prod, for Phases 1–5, then 6–14b and the real-data load: guards, pre-check, functions, checklists, failures.
 - `docs/claude/deploy-override-funding.md` — deploy plan for `20261116120000` (who pays an override) and the one-off that moves 91 overrides to company funding: pre-check, dev then prod, `export-report`, verification queries, the September reopen / replace / reconcile / mark-paid runbook.
+- `docs/claude/features-decisions.md` — the Dec 2026 three-part build (admins who own accounts + user search, deleting draft pre-apps and lost leads, the KPI dashboard): every judgement call and open question, and how an admin gets the "Everyone / My accounts" switch.
+- `docs/claude/features-progress.md` — resume file for that build: branches, migrations in push order, done and next.
 - `docs/design/residual-splits.md` — shared-account design memo.
 - `docs/design/merchants-and-dashboard.md` — the merchants list (paging, sort, filters, admin bulk actions), the tabbed merchant page and the dashboard lead board: the design, the owner's 24 Nov 2026 decisions and deploy rules, and the phases (1a built: the `merchant_list` view).
 - `docs/design/intake-and-reports.md` — the intake, MID-based residual import, overrides and reports memo: Owen's binding decisions, the phased build plan and every phase's build notes.
