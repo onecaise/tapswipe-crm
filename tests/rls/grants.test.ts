@@ -710,6 +710,10 @@ describe("grant surface after all migrations", () => {
       "public.search_crm(text, int, uuid)",
       "public.search_users(text, int)",
       "public.agent_payout_summary(uuid)",
+      // Part B (20261204131000, 20261204132000): definer deletes of a draft
+      // pre-app / a lost lead, writing audit_log as the owner.
+      "public.delete_draft_pre_app(int, boolean)",
+      "public.delete_lost_lead(int, boolean)",
     ]) {
       expect(
         await canExecute(db, "anon", signature),

@@ -438,7 +438,9 @@ describe("notes and tasks survive their owner", () => {
   it("leaves a lead's notes and tasks behind when the lead is deleted", async () => {
     const leadId = await idOf("leads", "dba", "Agent Lead A");
 
-    await asUser(db, ADMIN_ID);
+    // As the platform: no client role holds DELETE on leads since
+    // 20261204130000 (Part B); the FK behaviour under test is the same.
+    await asPlatform(db);
     await db.exec(`delete from leads where id = ${leadId};`);
 
     await asPlatform(db);
@@ -594,7 +596,9 @@ describe("cross-owner index scoping", () => {
   it("still lists a note whose owner record was deleted", async () => {
     const leadId = await idOf("leads", "dba", "Agent Lead A");
 
-    await asUser(db, ADMIN_ID);
+    // As the platform: no client role holds DELETE on leads since
+    // 20261204130000 (Part B); the FK behaviour under test is the same.
+    await asPlatform(db);
     await db.exec(`delete from leads where id = ${leadId};`);
 
     await asUser(db, AGENT_ID);

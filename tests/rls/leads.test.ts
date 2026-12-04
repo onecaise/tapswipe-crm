@@ -266,32 +266,37 @@ describe("leads write scoping", () => {
   it("does not let an agent delete even their own lead", async () => {
     await asUser(db, AGENT_ID);
 
-    await db.exec(`delete from leads where dba = 'Agent Lead A';`);
+    // Refused at the grant since 20261204130000 (Part B): a lost lead is
+    // deleted only through delete_lost_lead().
+    await expect(db.exec(`delete from leads where dba = 'Agent Lead A';`)).rejects.toThrow(/permission denied/);
 
     await asPlatform(db);
     const [{ n }] = await rows<CountRow>(
       db,
       `select count(*)::int as n from leads where dba = 'Agent Lead A'`,
     );
-    // Deletes are admin-only across the board (§5).
     expect(n).toBe(1);
   });
 
-  it("lets an admin delete a lead", async () => {
+  it("refuses an admin's direct delete too (20261204130000, Part B)", async () => {
     await asUser(db, ADMIN_ID);
 
-    await db.exec(`delete from leads where dba = 'Agent Lead A';`);
+    // Not a lost lead, and not through delete_lost_lead(): refused at the
+    // grant, for an admin as for a rep.
+    await expect(db.exec(`delete from leads where dba = 'Agent Lead A';`)).rejects.toThrow(/permission denied/);
 
     await asPlatform(db);
     const [{ n }] = await rows<CountRow>(
       db,
       `select count(*)::int as n from leads where dba = 'Agent Lead A'`,
     );
-    expect(n).toBe(0);
+    expect(n).toBe(1);
   });
 
   it("nulls a ghost sheet's link when its converted lead is deleted", async () => {
-    await asUser(db, ADMIN_ID);
+    // As the platform: no client role holds DELETE on leads since
+    // 20261204130000 (Part B); the FK behaviour under test is the same.
+    await asPlatform(db);
 
     // ghost_sheets.lead_id is `on delete set null` as of 20260805161500. Before
     // that it had no ON DELETE clause, so it defaulted to NO ACTION and this

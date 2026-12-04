@@ -160,15 +160,15 @@ describe("pre_apps row scoping", () => {
   it("does not let an agent delete a pre-app", async () => {
     await asUser(db, AGENT_ID);
 
-    await db.exec(`delete from pre_apps where id = ${agentDraftId}`);
+    // Refused at the grant since 20261204130000 (Part B), not filtered: a
+    // draft is deleted only through delete_draft_pre_app().
+    await expect(db.exec(`delete from pre_apps where id = ${agentDraftId}`)).rejects.toThrow(/permission denied/);
 
     await asPlatform(db);
     const result = await rows<CountRow>(
       db,
       `select count(*)::int as n from pre_apps`,
     );
-    // RLS filters rather than raising, so the delete is a silent no-op. This
-    // is exactly why the app has to check the affected-row count.
     expect(result[0].n).toBe(3);
   });
 });
@@ -542,7 +542,9 @@ describe("an admin can delete a whole pre-app", () => {
     // pre-app had any child row, and no client could clear the children first
     // because the secrets tables are granted to nobody. The admin DELETE
     // policy existed and was unusable.
-    await asUser(db, ADMIN_ID);
+    // As the platform: no client role holds DELETE on pre_apps since
+    // 20261204130000 (Part B); the FK behaviour under test is the same.
+    await asPlatform(db);
 
     await db.exec(`delete from pre_apps where id = ${agentDraftId}`);
 
@@ -585,7 +587,9 @@ describe("an admin can delete a whole pre-app", () => {
        where dba_name = 'Agent Draft App'`,
     );
 
-    await asUser(db, ADMIN_ID);
+    // As the platform: no client role holds DELETE on leads since
+    // 20261204130000 (Part B); the FK behaviour under test is the same.
+    await asPlatform(db);
     await db.exec(`delete from leads where dba = 'Agent Lead A'`);
 
     await asPlatform(db);

@@ -1352,8 +1352,9 @@ create policy "insert own" on leads
 create policy "update own or admin" on leads
   for update using ((agent_id = auth.uid() and is_active_agent()) or is_admin())
   with check ((agent_id = auth.uid() and is_active_agent()) or is_admin());
-create policy "admin delete only" on leads
-  for delete using (is_admin());
+-- No DELETE policy, and no DELETE grant to authenticated (20261204130000):
+-- a lead is deleted only through delete_lost_lead(), which refuses
+-- anything but a LOST lead and writes an audit entry first.
 
 -- ---------------------------------------------------------------------
 -- GHOST SHEETS
@@ -1520,8 +1521,9 @@ create policy "insert own" on pre_apps
 create policy "update own or admin" on pre_apps
   for update using ((agent_id = auth.uid() and is_active_agent()) or is_admin())
   with check ((agent_id = auth.uid() and is_active_agent()) or is_admin());
-create policy "admin delete only" on pre_apps
-  for delete using (is_admin());
+-- No DELETE policy, and no DELETE grant to authenticated (20261204130000):
+-- a pre-app is deleted only through delete_draft_pre_app(), which refuses
+-- anything but a DRAFT pre-app and writes an audit entry first.
 
 -- merchants.pre_app_id, deferred to here because merchants is declared before
 -- pre_apps and a forward reference will not create. `on delete set null` for
@@ -19756,6 +19758,300 @@ revoke all on function agent_payout_summary(uuid) from anon;
 grant execute on function agent_payout_summary(uuid) to authenticated, service_role;
 
 -- =====================================================================
+-- LEADS AND PRE-APPS ARE DELETED ONLY THROUGH THE AUDITED FUNCTIONS
+-- (20261204130000) — Part B of docs/claude/features-progress.md.
+--
+-- Matches docs/tapswipe_crm_schema.sql, which was updated first.
+--
+-- Until now `authenticated` held DELETE on leads and pre_apps, and the
+-- "admin delete only" policies let an admin remove ANY lead or pre-app --
+-- a submitted or approved pre-app, a live lead -- straight from PostgREST,
+-- with nothing but the cross-agent trigger's id-only row to show for it.
+-- Part B's rule is that only a DRAFT pre-app or a LOST lead can ever be
+-- deleted, by its owner or an admin, through delete_draft_pre_app() /
+-- delete_lost_lead() (the next two migrations), which refuse everything
+-- else and write an audit entry first.
+--
+-- So the verb is closed at the GRANT, the layer a policy cannot reopen
+-- (CLAUDE.md: "a column that must be immutable is a GRANT, not a policy";
+-- the same holds for a verb). The two "admin delete only" policies are
+-- dropped with it, so no policy suggests a path that does not exist.
+--
+-- Unchanged: SELECT, INSERT and UPDATE; every other table's deletes; the
+-- service role (fixtures, Edge Functions) and the cascades from a parent
+-- the functions delete.
+-- =====================================================================
+revoke delete on leads from authenticated;
+revoke delete on pre_apps from authenticated;
+
+drop policy if exists "admin delete only" on leads;
+drop policy if exists "admin delete only" on pre_apps;
+
+-- =====================================================================
+-- DELETING A DRAFT PRE-APP: delete_draft_pre_app(int) (20261204131000) —
+-- Part B of docs/claude/features-progress.md.
+--
+-- Matches docs/tapswipe_crm_schema.sql, which was updated first.
+--
+-- The only way a pre-app is deleted (20261204130000 closed the client
+-- DELETE). Permanent. Who: the pre-app's owner while an active rep, or any
+-- admin. What: a DRAFT only -- submitted, approved and declined pre-apps can
+-- never be deleted, by anyone.
+--
+--   * SECURITY DEFINER, justified: the caller holds no DELETE on pre_apps;
+--     notes have no client delete at all (append-only); audit_log has no
+--     client insert; the four *_secrets tables have no grant to anyone. Its
+--     own guard comes first: an admin, or an active rep (is_active_agent())
+--     who owns the row. Anyone else -- another rep, a deactivated rep -- is
+--     told "not found", exactly as for an id that does not exist (P0002),
+--     so the function is no oracle for other books.
+--   * The row is locked (for update) before the checks, so a submit racing
+--     the delete either lands first (and the delete is refused) or waits.
+--   * Refused, PT409, with a message a person can act on:
+--       - status <> 'draft'  ("Only a draft pre-app can be deleted ...");
+--       - a merchant row points at it (merchants.pre_app_id) -- the FK is
+--         `on delete set null`, so deleting would silently cut the merchant
+--         loose from its application;
+--       - legacy `documents` rows on it (the closed Documents feature,
+--         20261013121000): their files sit in the `documents` bucket and
+--         nothing may remove them from SQL; the pre-app stays until they are
+--         dealt with (docs/claude/features-decisions.md, Part B).
+--   * Removes what the pre-app owns: its notes and tasks (owner_type
+--     'pre_app'), then the row itself, whose FKs cascade to pre_app_owners,
+--     pre_app_terminal, pre_app_business_profile and all four *_secrets
+--     tables (the encrypted SSN, bank, terminal password and tax ID).
+--     Current pre-apps have no uploaded files: there is no upload path since
+--     the legacy documents feature was closed, so no storage object and no
+--     Edge Function is involved.
+--   * One audit_log row BEFORE the delete, action 'pre_app_deleted', row_id
+--     the pre-app id, detail: kind, id, DBA, owner name and id, status at
+--     deletion, counts removed. Who and when are actor_id and created_at.
+--     NO sensitive content: nothing from the secrets tables, the owners'
+--     details or the banking profile is read. No exception handler: if the
+--     audit insert fails the delete does not happen (fails closed).
+--   * apply_input false (the default) is a PREVIEW: the same guard, lock and
+--     refusals, then the counts the confirm dialog names, and nothing
+--     written. Only apply_input true deletes. (The counts come from here,
+--     not the browser: a rep cannot see a note an admin wrote on their
+--     record, so a client count could understate what is removed.)
+--   * Returns jsonb {deleted, id, notes, tasks}.
+--   * search_path pinned; revoke from PUBLIC and anon; EXECUTE for
+--     authenticated and service_role.
+-- =====================================================================
+create function delete_draft_pre_app(pre_app_id_input int, apply_input boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  caller  uuid := auth.uid();
+  admin   boolean := is_admin();
+  app     record;
+  owner_name text;
+  n_notes int;
+  n_tasks int;
+  n_docs  int;
+begin
+  if caller is null or not (admin or is_active_agent()) then
+    raise exception 'Pre-app not found.' using errcode = 'P0002';
+  end if;
+
+  select id, agent_id, status, dba_name
+    into app
+    from pre_apps
+   where id = pre_app_id_input
+   for update;
+
+  if not found or (not admin and app.agent_id is distinct from caller) then
+    raise exception 'Pre-app not found.' using errcode = 'P0002';
+  end if;
+
+  if app.status <> 'draft' then
+    raise exception 'Only a draft pre-app can be deleted. This one is %.', app.status
+      using errcode = 'PT409';
+  end if;
+
+  if exists (select 1 from merchants m where m.pre_app_id = app.id) then
+    raise exception 'This pre-app is linked to a merchant, so it cannot be deleted. An admin must remove the link on the merchant first.'
+      using errcode = 'PT409';
+  end if;
+
+  select count(*) into n_docs from documents d where d.owner_type = 'pre_app' and d.owner_id = app.id;
+  if n_docs > 0 then
+    raise exception 'This pre-app has % file(s) from the retired Documents feature, so it cannot be deleted here. Ask the CRM owner to remove those files first.', n_docs
+      using errcode = 'PT409';
+  end if;
+
+  select count(*) into n_notes from notes n where n.owner_type = 'pre_app' and n.owner_id = app.id;
+  select count(*) into n_tasks from tasks t where t.owner_type = 'pre_app' and t.owner_id = app.id;
+  select p.full_name into owner_name from profiles p where p.id = app.agent_id;
+
+  -- A preview (the confirm dialog's "exactly what will be removed") stops
+  -- here, having written nothing. Every refusal above is raised in a preview
+  -- too, so the dialog can say why instead of offering the button.
+  if not coalesce(apply_input, false) then
+    return jsonb_build_object('preview', true, 'id', app.id, 'name', app.dba_name, 'status', app.status, 'notes', n_notes, 'tasks', n_tasks);
+  end if;
+
+  insert into audit_log (actor_id, action, table_name, row_id, detail)
+  values (
+    caller,
+    'pre_app_deleted',
+    'pre_apps',
+    app.id::text,
+    left(format('kind=pre_app id=%s name=%s owner=%s (%s) status=%s notes=%s tasks=%s',
+                app.id,
+                quote_literal(left(coalesce(app.dba_name, ''), 200)),
+                quote_literal(left(coalesce(owner_name, ''), 200)),
+                app.agent_id,
+                app.status,
+                n_notes,
+                n_tasks), 1000)
+  );
+
+  delete from notes n where n.owner_type = 'pre_app' and n.owner_id = app.id;
+  delete from tasks t where t.owner_type = 'pre_app' and t.owner_id = app.id;
+  delete from pre_apps p where p.id = app.id;
+
+  return jsonb_build_object('deleted', true, 'id', app.id, 'notes', n_notes, 'tasks', n_tasks);
+end;
+$$;
+
+revoke all on function delete_draft_pre_app(int, boolean) from public;
+revoke all on function delete_draft_pre_app(int, boolean) from anon;
+grant execute on function delete_draft_pre_app(int, boolean) to authenticated, service_role;
+
+-- =====================================================================
+-- DELETING A LOST LEAD: delete_lost_lead(int) (20261204132000) — Part B of
+-- docs/claude/features-progress.md.
+--
+-- Matches docs/tapswipe_crm_schema.sql, which was updated first.
+--
+-- The only way a lead is deleted (20261204130000 closed the client DELETE).
+-- Permanent. Who: the lead's owner while an active rep, or any admin. What:
+-- a LOST lead only -- a lead at any other stage can never be deleted.
+--
+--   * SECURITY DEFINER, justified as for delete_draft_pre_app(): no client
+--     DELETE on leads, none on notes, no client insert on audit_log. Guard
+--     first: an admin, or the active rep who owns the lead; anyone else is
+--     "not found" (P0002), the same answer as an id that does not exist.
+--   * The row is locked (for update) before the checks.
+--   * Refused, PT409, with what to do instead:
+--       - status <> 'lost' ("Move it to Lost first");
+--       - any pre-app points at it (pre_apps.lead_id, any status -- a
+--         submitted or approved one is the lead's win, and a merchant comes
+--         from a pre-app, so this also covers "a lead with a merchant"):
+--         delete the draft pre-app first, or keep the lead;
+--       - legacy `documents` rows on it (as for pre-apps).
+--   * Removes what the lead owns: its notes and tasks (owner_type 'lead'),
+--     then the row, whose FKs cascade to its proposals (quotes and their
+--     line items) and its marketing-material sends (activity). A ghost
+--     sheet the lead was converted from is NOT deleted: its lead_id is set
+--     null (the FK's own rule), so it reads as unconverted again.
+--   * One audit_log row BEFORE the delete, action 'lead_deleted': kind, id,
+--     DBA, owner name and id, status at deletion, counts removed. Who and
+--     when are actor_id and created_at. Nothing else of the lead (no
+--     contact details, no Lost reason) is copied. No exception handler.
+--   * apply_input false (the default) is a PREVIEW: the same guard, lock and
+--     refusals, then the counts the confirm dialog names, and nothing
+--     written. Only apply_input true deletes. (The counts come from here,
+--     not the browser: a rep cannot see a note an admin wrote on their
+--     record, so a client count could understate what is removed.)
+--   * Returns jsonb {deleted, id, notes, tasks, proposals}.
+--   * search_path pinned; revoke from PUBLIC and anon; EXECUTE for
+--     authenticated and service_role.
+-- =====================================================================
+create function delete_lost_lead(lead_id_input int, apply_input boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  caller  uuid := auth.uid();
+  admin   boolean := is_admin();
+  lead    record;
+  owner_name text;
+  n_notes int;
+  n_tasks int;
+  n_quotes int;
+  n_docs  int;
+  n_apps  int;
+begin
+  if caller is null or not (admin or is_active_agent()) then
+    raise exception 'Lead not found.' using errcode = 'P0002';
+  end if;
+
+  select id, agent_id, status, dba
+    into lead
+    from leads
+   where id = lead_id_input
+   for update;
+
+  if not found or (not admin and lead.agent_id is distinct from caller) then
+    raise exception 'Lead not found.' using errcode = 'P0002';
+  end if;
+
+  if lead.status <> 'lost' then
+    raise exception 'Only a lost lead can be deleted. Move it to Lost first.'
+      using errcode = 'PT409';
+  end if;
+
+  select count(*) into n_apps from pre_apps p where p.lead_id = lead.id;
+  if n_apps > 0 then
+    raise exception 'This lead has a pre-app, so it cannot be deleted. Delete the draft pre-app first; a lead whose pre-app was submitted stays as the record of it.'
+      using errcode = 'PT409';
+  end if;
+
+  select count(*) into n_docs from documents d where d.owner_type = 'lead' and d.owner_id = lead.id;
+  if n_docs > 0 then
+    raise exception 'This lead has % file(s) from the retired Documents feature, so it cannot be deleted here. Ask the CRM owner to remove those files first.', n_docs
+      using errcode = 'PT409';
+  end if;
+
+  select count(*) into n_notes from notes n where n.owner_type = 'lead' and n.owner_id = lead.id;
+  select count(*) into n_tasks from tasks t where t.owner_type = 'lead' and t.owner_id = lead.id;
+  select count(*) into n_quotes from quotes q where q.lead_id = lead.id;
+  select p.full_name into owner_name from profiles p where p.id = lead.agent_id;
+
+  -- A preview (the confirm dialog's "exactly what will be removed") stops
+  -- here, having written nothing. Every refusal above is raised in a preview
+  -- too, so the dialog can say why instead of offering the button.
+  if not coalesce(apply_input, false) then
+    return jsonb_build_object('preview', true, 'id', lead.id, 'name', coalesce(lead.dba, 'Lead #' || lead.id), 'status', lead.status, 'notes', n_notes, 'tasks', n_tasks, 'proposals', n_quotes);
+  end if;
+
+  insert into audit_log (actor_id, action, table_name, row_id, detail)
+  values (
+    caller,
+    'lead_deleted',
+    'leads',
+    lead.id::text,
+    left(format('kind=lead id=%s name=%s owner=%s (%s) status=%s notes=%s tasks=%s proposals=%s',
+                lead.id,
+                quote_literal(left(coalesce(lead.dba, 'Lead #' || lead.id), 200)),
+                quote_literal(left(coalesce(owner_name, ''), 200)),
+                lead.agent_id,
+                lead.status,
+                n_notes,
+                n_tasks,
+                n_quotes), 1000)
+  );
+
+  delete from notes n where n.owner_type = 'lead' and n.owner_id = lead.id;
+  delete from tasks t where t.owner_type = 'lead' and t.owner_id = lead.id;
+  delete from leads l where l.id = lead.id;
+
+  return jsonb_build_object('deleted', true, 'id', lead.id, 'notes', n_notes, 'tasks', n_tasks, 'proposals', n_quotes);
+end;
+$$;
+
+revoke all on function delete_lost_lead(int, boolean) from public;
+revoke all on function delete_lost_lead(int, boolean) from anon;
+grant execute on function delete_lost_lead(int, boolean) to authenticated, service_role;
+
+-- =====================================================================
 -- GHOST SHEET CONVERSION — Tier 2. Plain function, NOT security definer:
 -- the caller owns both rows, so letting their own RLS scope the reads and
 -- writes is safer than re-implementing the ownership check by hand. One
@@ -20691,15 +20987,19 @@ grant usage on schema public to anon, authenticated, service_role;
 -- backed by a policy, and every policy has its verb.
 grant select, insert, update, delete on
   merchants,
-  leads,
   ghost_sheets,
-  pre_apps,
   pre_app_owners,
   pre_app_terminal,
   pre_app_business_profile,
   support_tickets,
   tasks
 to authenticated;
+
+-- leads and pre_apps: no DELETE (20261204130000). A lost lead or a draft
+-- pre-app is deleted only through delete_lost_lead() / delete_draft_pre_app(),
+-- which refuse every other status and write the audit entry first; the
+-- "admin delete only" policies went with the grant.
+grant select, insert, update on leads, pre_apps to authenticated;
 
 -- documents: SELECT only, since 20261013121000 closed the legacy upload path.
 -- It was `select, insert, delete` (never UPDATE: nothing edited a document row

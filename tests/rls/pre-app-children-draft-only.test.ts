@@ -250,7 +250,11 @@ describe("children are frozen for a rep once the pre-app leaves draft", () => {
 
   it("deleting a non-draft pre-app still cascades its children (admin, and service role)", async () => {
     const id = await submittedByRep(db);
+    // An admin's direct DELETE is refused since 20261204130000 (Part B): a
+    // non-draft pre-app can never be deleted by a client.
     await asUser(db, ADMIN_ID);
+    await expect(db.query(`delete from pre_apps where id = ${id}`)).rejects.toThrow(/permission denied/);
+    await asPlatform(db);
     await db.query(`delete from pre_apps where id = ${id}`);
     expect(await childSnapshot(db, id)).toBe('{"ssns": 0, "owners": [], "profile": [], "terminal": []}');
 

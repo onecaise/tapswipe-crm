@@ -710,11 +710,14 @@ describe("approve_pre_app succeeds under the guard trigger", () => {
   });
 
   it("keeps the merchant when its pre-app is deleted, dropping the pointer", async () => {
-    // `on delete set null`, matching ghost_sheets.lead_id. pre_apps has an
+    // `on delete set null`, matching ghost_sheets.lead_id. pre_apps had an
     // admin-only DELETE policy and without the referential action that delete
     // fails outright against any merchant approved from the row.
     await asUser(db, ADMIN_ID);
     const merchantId = await call(`approve_pre_app(${submittedId})`);
+    // As the platform: no client role holds DELETE on pre_apps since
+    // 20261204130000 (Part B); the FK behaviour under test is the same.
+    await asPlatform(db);
     await db.exec(`delete from pre_apps where id = ${submittedId}`);
 
     await asPlatform(db);

@@ -194,7 +194,9 @@ describe("built exactly like the other three secrets tables", () => {
   });
 
   it("goes with its pre-app when an admin deletes it", async () => {
-    await asUser(db, ADMIN_ID);
+    // As the platform: no client role holds DELETE on pre_apps since
+    // 20261204130000 (Part B); the FK behaviour under test is the same.
+    await asPlatform(db);
     await db.exec(`delete from pre_apps where id = ${draftId}`);
     await asPlatform(db);
     const [{ n }] = await rows<{ n: number }>(
