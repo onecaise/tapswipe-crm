@@ -167,7 +167,8 @@ describe("kpi_residual_months: the merchant rules", () => {
   it("active, new live, and revenue at risk as stated", async () => {
     // A: 100, 100, 100, then 50 -> at risk (50 < 70), amount 50.
     // B: 100, 100, 100, then 80 -> fine.
-    // C: 90 in Jul only, then nothing in Oct at the same processor -> avg 30, at risk, amount 30.
+    // C: 90 in Jul only, then nothing in Oct at the same processor -> its one
+    //    prior month averages 90 (not 90/3), at risk, amount 90.
     // D: Square, 300 in Sep; Square has no line in Oct -> not judged.
     // E: new in Oct (first active month), volume only.
     // S: a shared account -- signer volume, partner residual -- is ONE merchant.
@@ -187,7 +188,7 @@ describe("kpi_residual_months: the merchant rules", () => {
     expect(Number(oct.active_merchants)).toBe(4); // A, B, E, S
     expect(Number(oct.new_live_merchants)).toBe(2); // E, S
     expect(Number(oct.at_risk_merchants)).toBe(2); // A, C
-    expect(cents(oct.at_risk_amount)).toBe(5000 + 3000);
+    expect(cents(oct.at_risk_amount)).toBe(5000 + 9000);
     expect(cents(oct.volume)).toBe(cents(1000 + 1000 + 700 + 2000));
     expect(cents(oct.iso_net)).toBe(cents(50 + 80 + 0 + 20 + 20));
 
@@ -195,6 +196,64 @@ describe("kpi_residual_months: the merchant rules", () => {
     const [partnerOct] = await kpis(OTHER_AGENT_ID);
     expect(partnerOct.period).toBe("2026-10-01");
     expect(Number(partnerOct.active_merchants)).toBe(1);
+  });
+
+  it("the baseline month (earliest on the system) counts no new live merchants", async () => {
+    await line(AGENT_ID, "2026-07-01", "MIDA0001", 1000, 100);
+    await line(AGENT_ID, "2026-07-01", "MIDB0001", 1000, 100);
+    await line(AGENT_ID, "2026-08-01", "MIDA0001", 1000, 100);
+    await line(AGENT_ID, "2026-08-01", "MIDN0001", 500, 5);
+    const months = await kpis(ADMIN_ID);
+    const jul = months.find((m) => m.period === "2026-07-01")!;
+    const aug = months.find((m) => m.period === "2026-08-01")!;
+    expect(Number(jul.active_merchants)).toBe(2);
+    expect(Number(jul.new_live_merchants)).toBe(0); // baseline: live before the CRM, not new
+    expect(Number(aug.new_live_merchants)).toBe(1); // N
+  });
+
+  it("the baseline is the SYSTEM's earliest month, not the caller's", async () => {
+    // The other rep's book starts in July; this rep's first line is in September.
+    await line(OTHER_AGENT_ID, "2026-07-01", "MIDO0001", 1000, 100);
+    await line(AGENT_ID, "2026-09-01", "MIDR0001", 1000, 50);
+    const [sep] = await kpis(AGENT_ID);
+    expect(sep.period).toBe("2026-09-01");
+    expect(Number(sep.new_live_merchants)).toBe(1);
+    // The rep learns only the date, through the helper: no figure of the other book.
+    const [{ d }] = await as<{ d: string }>(AGENT_ID, `select ledger_baseline_month()::text as d`);
+    expect(d).toBe("2026-07-01");
+  });
+
+  it("revenue at risk: no prior month never flags; one or two prior months average those that exist", async () => {
+    // P: one prior month (Sep 100) -> avg 100; Oct 60 -> flagged, amount 40.
+    // Q: two prior months (Aug 100, Sep 50) -> avg 75; Oct 60 -> not flagged (60 >= 52.5).
+    // R: Oct only (no prior month) at 1 -> never flagged.
+    // An anchor in June (outside October's window) so the baseline is not September.
+    await line(AGENT_ID, "2026-06-01", "MIDX0001", 10, 1);
+    await line(AGENT_ID, "2026-09-01", "MIDP0001", 1000, 100);
+    await line(AGENT_ID, "2026-10-01", "MIDP0001", 1000, 60);
+    await line(AGENT_ID, "2026-08-01", "MIDQ0001", 1000, 100);
+    await line(AGENT_ID, "2026-09-01", "MIDQ0001", 1000, 50);
+    await line(AGENT_ID, "2026-10-01", "MIDQ0001", 1000, 60);
+    await line(AGENT_ID, "2026-10-01", "MIDR0001", 1000, 1);
+    const oct = (await kpis(AGENT_ID)).find((m) => m.period === "2026-10-01")!;
+    expect(Number(oct.at_risk_merchants)).toBe(1);
+    expect(cents(oct.at_risk_amount)).toBe(4000);
+  });
+
+  it("ledger_baseline_month is definer, guarded, null for no session, no anon execute", async () => {
+    await line(AGENT_ID, "2026-07-01", "MIDA0001", 1000, 100);
+    await asPlatform(db);
+    const [fn] = await rows<{ prosecdef: boolean; anon: boolean; authn: boolean }>(
+      db,
+      `select prosecdef, has_function_privilege('anon', oid, 'execute') as anon,
+              has_function_privilege('authenticated', oid, 'execute') as authn
+         from pg_proc where oid = 'public.ledger_baseline_month()'::regprocedure`,
+    );
+    expect(fn).toEqual({ prosecdef: true, anon: false, authn: true });
+    await asUser(db, null);
+    const [{ d }] = await rows<{ d: string | null }>(db, `select ledger_baseline_month()::text as d`);
+    await asPlatform(db);
+    expect(d).toBeNull();
   });
 
   it("net yield is null, not a division error, when volume is zero", async () => {

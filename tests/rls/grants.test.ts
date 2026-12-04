@@ -719,6 +719,8 @@ describe("grant surface after all migrations", () => {
       "public.kpi_residual_months(uuid, text)",
       "public.kpi_pre_app_months(uuid, text)",
       "public.kpi_ticket_months(uuid)",
+      // Part C follow-up (20261204150000): definer, one date, guarded.
+      "public.ledger_baseline_month()",
     ]) {
       expect(
         await canExecute(db, "anon", signature),

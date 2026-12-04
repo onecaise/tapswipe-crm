@@ -20052,6 +20052,48 @@ revoke all on function delete_lost_lead(int, boolean) from anon;
 grant execute on function delete_lost_lead(int, boolean) to authenticated, service_role;
 
 -- =====================================================================
+-- THE LEDGER'S BASELINE MONTH: ledger_baseline_month() (20261204150000) —
+-- Part C follow-up, docs/design/dashboard-kpis.md ("New live merchants").
+--
+-- Matches docs/tapswipe_crm_schema.sql, which was updated first.
+--
+-- The earliest month with committed residual import lines ON THE SYSTEM.
+-- Every merchant already live when the CRM's residuals begin has that month
+-- as its first, so "first active month = this month" cannot mean "new" there:
+-- kpi_residual_months() treats it as a baseline and counts no new live
+-- merchants in it.
+--
+--   * SECURITY DEFINER, justified: it must be the system's month, not the
+--     caller's. A rep's own earliest line could be any later month (a rep who
+--     joined in June), and computing it under their RLS would call their
+--     whole first book "new". It returns ONE date and nothing else -- no
+--     figure, no merchant, no rep.
+--   * Guard first: an admin or an active agent gets the date; anyone else
+--     (no session, a deactivated rep) gets null.
+--   * Import lines only, as every KPI counts them. Null on an empty ledger.
+--   * stable, sql; search_path pinned; revoke from PUBLIC and anon; EXECUTE
+--     for authenticated and service_role.
+-- =====================================================================
+create function ledger_baseline_month()
+returns date
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select case
+           when (select is_admin()) or (select is_active_agent())
+             then (select min(r.period)
+                     from rep_payout_rows r
+                    where r.line_kind not in ('adjustment', 'override'))
+         end;
+$$;
+
+revoke all on function ledger_baseline_month() from public;
+revoke all on function ledger_baseline_month() from anon;
+grant execute on function ledger_baseline_month() to authenticated, service_role;
+
+-- =====================================================================
 -- THE DASHBOARD'S RESIDUAL KPIs: kpi_residual_months(uuid, text)
 -- (20261204140000) — Part C, docs/design/dashboard-kpis.md.
 --
@@ -20090,7 +20132,34 @@ grant execute on function delete_lost_lead(int, boolean) to authenticated, servi
 --   * Read-only (stable, sql). search_path pinned; revoke from PUBLIC and
 --     anon; EXECUTE for authenticated and service_role.
 -- =====================================================================
-create function kpi_residual_months(agent_id_input uuid default null, processor_input text default null)
+-- (Re-created by 20261204151000 with the baseline rule and the prior-months
+-- average; the definition below is the current one.)
+-- =====================================================================
+-- KPI RULE CORRECTIONS: kpi_residual_months(uuid, text) re-created
+-- (20261204151000) — Part C follow-up, docs/design/dashboard-kpis.md.
+--
+-- Matches docs/tapswipe_crm_schema.sql, which was updated first.
+--
+-- Same signature, same columns, same scoping (SECURITY INVOKER: the caller's
+-- rep_payout_rows policy, agent and processor only narrow). Two rules change:
+--
+--   * new_live_merchants: a merchant whose first active month is the
+--     ledger's BASELINE month (ledger_baseline_month(), the earliest
+--     committed month on the system) is not new -- it was live before the
+--     CRM's residuals begin, and nothing says since when. The baseline month
+--     therefore always shows 0 new live merchants.
+--   * at_risk: the prior average is over the months among the three before
+--     that the MERCHANT actually has lines in (at a processor that has lines
+--     this month), not a fixed divide-by-three. One or two prior months:
+--     the average of those. No prior month: never flagged. Still flagged
+--     when this month's residual is more than 30% below that average,
+--     including no line at all this month; amount = sum(average - this month).
+--
+-- Everything else as 20261204140000. search_path pinned; revoke from PUBLIC
+-- and anon; EXECUTE for authenticated and service_role (re-stated, as the
+-- function is re-created).
+-- =====================================================================
+create or replace function kpi_residual_months(agent_id_input uuid default null, processor_input text default null)
 returns table (
   period date,
   volume numeric,
@@ -20119,6 +20188,9 @@ as $$
        and (agent_id_input is null or r.agent_id = agent_id_input)
        and (processor_input is null or r.processor = processor_input)
   ),
+  baseline as (
+    select ledger_baseline_month() as month
+  ),
   per_merchant as (
     select l.period, l.m, sum(l.v) as v, sum(l.res) as res
       from lines l
@@ -20142,15 +20214,21 @@ as $$
     select distinct l.period, l.processor from lines l
   ),
   prior3 as (
-    -- For each month M and merchant: the residual over M-1..M-3, at a
-    -- processor that has lines in M.
-    select mo.period, l.m, sum(l.res) / 3.0 as avg_res
+    -- For each month M and merchant: the average of its monthly residual
+    -- over the months among M-1..M-3 in which it HAS lines at a processor
+    -- that has lines in M. A merchant with none is absent, so never flagged.
+    select mo.period, pm.m, avg(pm.res) as avg_res
       from months mo
-      join lines l
-        on l.period >= (mo.period - interval '3 months')::date
-       and l.period < mo.period
-      join processors_in p on p.period = mo.period and p.processor is not distinct from l.processor
-     group by mo.period, l.m
+      join per_merchant pm
+        on pm.period >= (mo.period - interval '3 months')::date
+       and pm.period < mo.period
+     where exists (
+             select 1
+               from lines l
+               join processors_in p on p.period = mo.period and p.processor is not distinct from l.processor
+              where l.m = pm.m and l.period = pm.period
+           )
+     group by mo.period, pm.m
   ),
   risk as (
     select t.period,
@@ -20167,7 +20245,10 @@ as $$
          mo.iso_net,
          case when mo.volume = 0 then null else mo.iso_net / mo.volume * 10000 end,
          (select count(*) from per_merchant pm where pm.period = mo.period and (pm.v <> 0 or pm.res <> 0)),
-         (select count(*) from firsts f where f.first_period = mo.period),
+         (select count(*)
+            from firsts f, baseline b
+           where f.first_period = mo.period
+             and f.first_period is distinct from b.month),
          coalesce(rk.n, 0),
          coalesce(rk.amount, 0),
          mo.last_line_at

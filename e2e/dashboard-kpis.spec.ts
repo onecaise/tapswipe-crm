@@ -61,6 +61,9 @@ test.describe("a rep", () => {
     await expect(card(page, "at_risk").getByTestId("kpi-definition")).toBeVisible();
     await expect(card(page, "at_risk").getByTestId("kpi-definition")).toContainText("more than 30% below");
     await expect(card(page, "at_risk").getByTestId("kpi-detail")).toContainText("down more than 30%");
+    await expect(card(page, "at_risk").getByTestId("kpi-definition")).toContainText("never flagged");
+    await card(page, "new_live").getByRole("button", { name: "How New live merchants is calculated" }).focus();
+    await expect(card(page, "new_live").getByTestId("kpi-definition")).toContainText("earliest month on the system is a baseline");
   });
 });
 

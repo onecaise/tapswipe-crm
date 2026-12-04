@@ -398,9 +398,9 @@ export const KPI_DEFINITIONS: Record<KpiKey, string> = {
     "Merchants (by MID) with volume or residual other than zero in the latest closed month in the period. A shared account counts once.",
   yield: "ISO Net ÷ processing volume × 10,000, for the latest closed month in the period, in basis points.",
   new_live:
-    "Merchants whose first month with volume or residual is a closed month inside the period.",
+    "Merchants whose first month with volume or residual is a closed month inside the period. The earliest month on the system is a baseline and counts no one as new: those merchants were already live, and the CRM cannot know since when.",
   at_risk:
-    "For the latest closed month: merchants whose residual is more than 30% below their average over the three months before it (a month with no line counts as $0), at a processor that has lines that month. The figure is the sum of (average − this month).",
+    "For the latest closed month: merchants whose residual is more than 30% below their average over the three months before it, at a processor that has lines that month. The average is over the prior months the merchant actually has (one or two if that is all there is); a merchant with no prior month is never flagged. The figure is the sum of (average − this month).",
   approval:
     "Approved ÷ (approved + declined), for pre-apps submitted in the period. Pre-apps still waiting count in neither. The CRM stores no decision date, so the cohort is the submission date.",
   tickets:

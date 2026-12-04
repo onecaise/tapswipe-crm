@@ -9,7 +9,7 @@ or their own book in "My accounts"). Nothing reads ledger lines into the app.
 
 | Function | Migration | Returns |
 | --- | --- | --- |
-| `kpi_residual_months(agent, processor)` | `20261204140000` | one row per residual month: volume, ISO net, net yield, active, new live, at-risk count and amount, latest line time |
+| `kpi_residual_months(agent, processor)` | `20261204140000`, rules corrected by `20261204151000` (uses `ledger_baseline_month()`, `20261204150000`) | one row per residual month: volume, ISO net, net yield, active, new live, at-risk count and amount, latest line time |
 | `kpi_pre_app_months(agent, processor)` | `20261204141000` | one row per submission month: submitted, approved, declined |
 | `kpi_ticket_months(agent)` | `20261204142000` | one row per month opened: opened, open now, High/Urgent open now |
 
@@ -52,13 +52,22 @@ merchant. Null figures count as 0.
 4. **Net yield (bps)** = ISO Net ÷ Processing volume × 10,000 for the month; a dash
    when volume is 0.
 5. **New live merchants** = merchants whose **first** month with volume or residual
-   other than zero is a closed month inside the period.
+   other than zero is a closed month inside the period — **except the baseline**:
+   the earliest committed month on the system (`ledger_baseline_month()`,
+   `20261204150000`) counts nobody as new, because every merchant already live
+   when the CRM's residuals begin has that month as its first and the CRM cannot
+   know since when. The baseline is the system's month, not the caller's (a rep who
+   joined later would otherwise see their whole first book as new); the helper is a
+   guarded definer that returns only that one date. Said in the card's tooltip.
 6. **Revenue at risk** — the rule, stated on the card: *a merchant is at risk when
    its residual in the latest closed month is more than 30% below its average over
-   the three calendar months before it* (a month with no line counts as $0; it
-   must have had residual in that window), *at a processor that has lines in that
+   the three calendar months before it, at a processor that has lines in that
    month* — so a processor whose file has not been imported yet does not flag its
-   whole book. The figure is Σ(average − this month) over those merchants; the card
+   whole book. The average is over the prior months **the merchant actually has
+   lines in**: with one or two, the average of those; with none, it is never
+   flagged (`20261204151000`; before that, a missing month counted as $0 and the
+   sum was divided by three). A merchant with no line this month counts as $0 this
+   month. The figure is Σ(average − this month) over those merchants; the card
    also says how many. A merchant moved to another rep shows as at risk for the old
    owner in a rep's own view.
 7. **Approval rate** = approved ÷ (approved + declined) for pre-apps **submitted**

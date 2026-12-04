@@ -83,6 +83,7 @@ function's own test.
 | `kpi_residual_months(uuid, text)` | `20261204140000_kpi_residual_months.sql` (**not applied anywhere yet**) | **invoker**, read-only | the caller's `rep_payout_rows` policy; both arguments only narrow | `tests/rls/dashboard-kpis.test.ts` |
 | `kpi_pre_app_months(uuid, text)` | `20261204141000_kpi_pre_app_months.sql` (**not applied anywhere yet**) | **invoker**, read-only | the caller's `pre_apps` policy | `tests/rls/dashboard-kpis.test.ts` |
 | `kpi_ticket_months(uuid)` | `20261204142000_kpi_ticket_months.sql` (**not applied anywhere yet**) | **invoker**, read-only | the caller's `support_tickets` policy | `tests/rls/dashboard-kpis.test.ts` |
+| `ledger_baseline_month()` | `20261204150000_ledger_baseline_month.sql` (**not applied anywhere yet**) | definer, one date | `is_admin()` or `is_active_agent()`, else null | `tests/rls/dashboard-kpis.test.ts` |
 
 `leads` and `pre_apps` predate the cutoff. Since `20261204130000_leads_pre_apps_no_client_delete.sql`
 `authenticated` holds SELECT, INSERT and UPDATE on both and **no DELETE** (the two "admin delete only"
