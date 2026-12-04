@@ -94,11 +94,8 @@ async function DashboardOverview({
   return (
     <div className="flex flex-col gap-6">
       <AccountScopeNotice scope={scope} what="the merchants, leads and figures" />
-      {/* The pipeline first, the KPI section under it: the board's drag
-          specs (kept exactly as built) drag at a 1280x720 viewport with no
-          scroll, so the board has to start above that fold. See
-          docs/claude/features-decisions.md, Part C. */}
-      <LeadBoard params={params} isAdmin={isAdmin} ownerId={scope.ownerId} />
+      {/* ISO Hub's order: the KPI section, then the pipeline (Owen, 4 Dec
+          2026). The board's mouse-drag specs scroll it into view first. */}
       <DashboardKpis
         params={kpiParams}
         agent={rep}
@@ -107,6 +104,7 @@ async function DashboardOverview({
         stage={params.stage}
         today={new Date().toISOString().slice(0, 10)}
       />
+      <LeadBoard params={params} isAdmin={isAdmin} ownerId={scope.ownerId} />
       <DashboardStripData rep={rep} />
     </div>
   );

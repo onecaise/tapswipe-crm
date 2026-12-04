@@ -70,6 +70,10 @@ test.describe("a rep on a computer", () => {
   test("a mouse drag stores the stage", async ({ page }) => {
     await page.goto("/dashboard");
     const handle = cardIn(page, "New", BOARD_FIXTURE.agent.new).getByRole("button", { name: `Drag ${BOARD_FIXTURE.agent.new}` });
+    // The KPI cards sit above the board since 4 Dec 2026, so at 1280x720 the
+    // board starts below the fold: scroll it in, as the iPad test does. A
+    // mouse cannot press what is off screen. Every assertion is unchanged.
+    await handle.scrollIntoViewIfNeeded();
     const from = (await handle.boundingBox())!;
     const target = (await column(page, "Contacted").boundingBox())!;
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
