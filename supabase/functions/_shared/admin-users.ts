@@ -274,18 +274,24 @@ export function isRepIdentityName(value: unknown): value is string {
  * already happened at the Auth layer — that would leave the account changed and
  * the response claiming failure, which is a worse lie than a missing log line.
  * Returns the error so the caller can surface it.
+ *
+ * `detail` goes to audit_log.detail (at most 1000 characters, a CHECK) and is
+ * omitted from the row when not given, which is what every caller before
+ * admin-change-email wrote.
  */
 export async function writeAudit(
   supabaseAdmin: AdminClient,
   actorId: string,
   action: string,
   targetUserId: string,
+  detail?: string,
 ): Promise<unknown> {
   const { error } = await supabaseAdmin.from("audit_log").insert({
     actor_id: actorId,
     action,
     table_name: "profiles",
     row_id: targetUserId,
+    ...(detail === undefined ? {} : { detail }),
   });
   return error ?? null;
 }

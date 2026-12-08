@@ -55,6 +55,14 @@ export type ResetPassword = {
   auditWriteFailed?: boolean;
 };
 
+export type ChangedEmail = {
+  user_id: string;
+  old_email: string;
+  /** The address now stored, trimmed and lower-cased. */
+  email: string;
+  auditWriteFailed?: boolean;
+};
+
 /**
  * Invokes one of the admin Edge Functions and returns the server's own error
  * message.

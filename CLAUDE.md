@@ -36,7 +36,7 @@ Each line is the rule; the full reasoning is in the linked file or in the sectio
 
 **Edge Functions, Storage and the app**
 
-- **All fifteen functions are `verify_jwt = false`, so each authenticates itself in a fixed order**: `withSupabase` → `callerIsActive` on the caller-scoped client → authorization through RLS → only then `supabaseAdmin`. Return **404, never 403**, for "not yours". → "Edge Function authentication" below.
+- **All sixteen functions are `verify_jwt = false`, so each authenticates itself in a fixed order**: `withSupabase` → `callerIsActive` on the caller-scoped client → authorization through RLS → only then `supabaseAdmin`. Return **404, never 403**, for "not yours". → "Edge Function authentication" below.
 - **`export-residuals` must never use `supabaseAdmin`** — RLS is its whole authorization. → Edge Functions table below.
 - **Bulk provisioning never hands out a credential**: `provision-user-batch` discards the temporary password unread. **Deactivation is two layers** (ban in GoTrue first, then `profiles.is_active`). `create-user` must delete the `auth.users` row if the `profiles` insert fails. → `docs/claude/user-accounts.md`, "Three tiers" below.
 - **Inline signed URLs are allow-listed by type** (PDF, plain text, three raster images; **never SVG**); everything else is forced to attachment. → `docs/claude/reference-data-and-marketing.md`.
@@ -106,7 +106,7 @@ Tapswipe's internal CRM (merchant services): Dashboard, Merchants, Pre-Apps, Lea
 
 - **Built:** every CRM route under `app/(app)/`, the `lib/*` data-access helpers, notes/tasks panels, the Document Center (a company library, not per-record), Proposals at `/proposals`, and the payout Reports at `/admin/reports`. Full route and helper inventory → `docs/claude/project-state.md`.
 - **Not built yet:** My Submissions.
-- **Still starter-kit template:** `README.md` only. Edge Functions: fifteen in the repo. Details of both → `docs/claude/project-state.md`.
+- **Still starter-kit template:** `README.md` only. Edge Functions: sixteen in the repo. Details of both → `docs/claude/project-state.md`.
 
 **`docs/tapswipe_crm_schema.sql` is the authoritative spec** for the data model and access rules, not the migrations. Change the doc first, then make `supabase/migrations/` match it. 94 migrations exist; `20260804201300_initial_schema.sql` is the first.
 
@@ -185,7 +185,7 @@ A feature isn't done when it compiles — it's done when it's verified and commi
 
 ### Edge Functions
 
-Fifteen functions, all registered in `supabase/config.toml` (unlisted ones won't deploy or serve). Full table: `docs/claude/edge-functions-and-storage.md`. In short: `create-user` / `deactivate-user` / `admin-reset-password` (admin user management, audited; the reset takes an optional admin-typed `password`, at least `MIN_PASSWORD_LENGTH`, blank generates one, and it is never written to `audit_log`, a log or an error → `docs/claude/user-accounts.md`); `submit-` / `read-pre-app-secrets` (the four secrets tables); `residual-import-file-url` + `parse-residual-import` (residual upload, idempotent staging); `export-residuals` (**not admin-only: caller-scoped, never `supabaseAdmin`**); `export-report` (admin, audited); `export-merchants` (admin, audited, the selected merchants as .xlsx read through the invoker `merchant_list` view); `stage-user-import` + `provision-user-batch` (bulk reps, password discarded unread); `stage-merchant-import` (bulk merchants, idempotent staging; the commit is `commit_merchant_import()`); `marketing-material-file-url` and `business-document-file-url` (admin uploads, every active user downloads).
+Sixteen functions, all registered in `supabase/config.toml` (unlisted ones won't deploy or serve). Full table: `docs/claude/edge-functions-and-storage.md`. In short: `create-user` / `deactivate-user` / `admin-reset-password` / `admin-change-email` (admin user management, audited; the email change writes `auth.users` then `profiles.email` and puts the first back if the second fails; the reset takes an optional admin-typed `password`, at least `MIN_PASSWORD_LENGTH`, blank generates one, and it is never written to `audit_log`, a log or an error → `docs/claude/user-accounts.md`); `submit-` / `read-pre-app-secrets` (the four secrets tables); `residual-import-file-url` + `parse-residual-import` (residual upload, idempotent staging); `export-residuals` (**not admin-only: caller-scoped, never `supabaseAdmin`**); `export-report` (admin, audited); `export-merchants` (admin, audited, the selected merchants as .xlsx read through the invoker `merchant_list` view); `stage-user-import` + `provision-user-batch` (bulk reps, password discarded unread); `stage-merchant-import` (bulk merchants, idempotent staging; the commit is `commit_merchant_import()`); `marketing-material-file-url` and `business-document-file-url` (admin uploads, every active user downloads).
 
 ### Next.js / auth wiring
 

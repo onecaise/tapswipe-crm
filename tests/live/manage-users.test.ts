@@ -1,4 +1,4 @@
-// The three admin Edge Functions, against a real running stack.
+// The admin user Edge Functions, against a real running stack.
 //
 // These belong here rather than in tests/rls for reasons PGlite cannot work
 // around: the functions are Deno, they authenticate the JWT themselves, they
@@ -37,6 +37,7 @@ const FUNCTIONS = [
   "create-user",
   "deactivate-user",
   "admin-reset-password",
+  "admin-change-email",
 ] as const;
 
 /**
@@ -66,6 +67,10 @@ const VALID_BODY: Record<(typeof FUNCTIONS)[number], Record<string, unknown>> =
     },
     "admin-reset-password": {
       user_id: "00000000-0000-4000-8000-000000000000",
+    },
+    "admin-change-email": {
+      user_id: "00000000-0000-4000-8000-000000000000",
+      email: "live-should-not-change@example.test",
     },
   };
 
@@ -970,6 +975,235 @@ describe("admin-reset-password", () => {
     });
     expect(still.error).toBe(null);
     expect(await mustChangePassword(userId)).toBe(false);
+  });
+});
+
+describe("admin-change-email", () => {
+  /** A rep with their own password set, so nothing here is a first login. */
+  async function repWithEmail(
+    email: string,
+    agentNumber: string | null = null,
+    role: "agent" | "admin" = "agent",
+  ): Promise<string> {
+    const created = await invoke(
+      "create-user",
+      {
+        full_name: "Live Email Rep",
+        email,
+        role,
+        password: CHOSEN_PASSWORD,
+        ...(agentNumber ? { agent_number: agentNumber } : {}),
+      },
+      fixtures.tokens.admin,
+    );
+    expect(created.status, created.raw).toBe(201);
+    const userId = String(created.body.user_id);
+    createdUserIds.push(userId);
+    await adminClient()
+      .from("profiles")
+      .update({ must_change_password: false })
+      .eq("id", userId);
+    return userId;
+  }
+
+  async function loginEmail(userId: string): Promise<string | undefined> {
+    const { data } = await adminClient().auth.admin.getUserById(userId);
+    return data.user?.email;
+  }
+
+  async function profileRow(userId: string) {
+    const { data } = await adminClient()
+      .from("profiles")
+      .select("*")
+      .eq("id", userId)
+      .single();
+    return data as Record<string, unknown>;
+  }
+
+  async function emailAudits(userId: string) {
+    const { data } = await adminClient()
+      .from("audit_log")
+      .select("actor_id, action, table_name, row_id, detail")
+      .eq("row_id", userId)
+      .eq("action", "user_email_changed");
+    return data ?? [];
+  }
+
+  it("moves the login and the profile copy, changes nothing else, and audits once", async () => {
+    const from = "live-change-from@example.test";
+    const to = "live-change-to@example.test";
+    const userId = await repWithEmail(from, "LIVE-CE-1");
+    const before = await profileRow(userId);
+
+    // A session from before the change, to see what the change does to it.
+    const session = anonClient();
+    const signedIn = await session.auth.signInWithPassword({
+      email: from,
+      password: CHOSEN_PASSWORD,
+    });
+    expect(signedIn.error).toBe(null);
+    const oldAccessToken = signedIn.data.session!.access_token;
+
+    const response = await invoke(
+      "admin-change-email",
+      // Trimmed and lower-cased before it is stored.
+      { user_id: userId, email: "  Live-Change-To@Example.TEST " },
+      fixtures.tokens.admin,
+    );
+    expect(response.status, response.raw).toBe(200);
+    expect(response.body).toMatchObject({
+      user_id: userId,
+      old_email: from,
+      email: to,
+    });
+
+    // Auth: the new address, confirmed, with no confirmation pending.
+    const { data: authUser } = await adminClient().auth.admin.getUserById(
+      userId,
+    );
+    expect(authUser.user?.email).toBe(to);
+    expect(authUser.user?.email_confirmed_at).toBeTruthy();
+    expect(
+      (authUser.user as { new_email?: string | null } | null)?.new_email ?? null,
+    ).toBeFalsy();
+
+    // The profile copy moved with it, and nothing else on the row did.
+    const after = await profileRow(userId);
+    expect(after.email).toBe(to);
+    expect({ ...after, email: before.email }).toEqual(before);
+
+    // The same password signs in at the new address and not at the old one.
+    const withNew = await anonClient().auth.signInWithPassword({
+      email: to,
+      password: CHOSEN_PASSWORD,
+    });
+    expect(withNew.error, "the new address should sign in").toBe(null);
+    const withOld = await anonClient().auth.signInWithPassword({
+      email: from,
+      password: CHOSEN_PASSWORD,
+    });
+    expect(withOld.error).not.toBeNull();
+
+    // Exactly one audit row, naming the admin and both addresses.
+    const audits = await emailAudits(userId);
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({
+      actor_id: fixtures.userIds.admin,
+      table_name: "profiles",
+      row_id: userId,
+    });
+    expect(JSON.parse(String(audits[0].detail))).toEqual({
+      old_email: from,
+      new_email: to,
+    });
+
+    // Sessions are left alone: the pre-change access token still reads, and
+    // its refresh token still refreshes, now carrying the new address.
+    const { data: ownRow, error: readError } = await userClient(oldAccessToken)
+      .from("profiles")
+      .select("id")
+      .eq("id", userId)
+      .maybeSingle();
+    expect(readError).toBe(null);
+    expect(ownRow?.id).toBe(userId);
+    const refreshed = await session.auth.refreshSession({
+      refresh_token: signedIn.data.session!.refresh_token,
+    });
+    expect(refreshed.error, "an email change revokes no session").toBe(null);
+    expect(refreshed.data.user?.email).toBe(to);
+  });
+
+  it("refuses an address another account holds, with no change", async () => {
+    const first = "live-change-dup-a@example.test";
+    const second = "live-change-dup-b@example.test";
+    const userId = await repWithEmail(first);
+    await repWithEmail(second);
+    const before = await profileRow(userId);
+
+    const response = await invoke(
+      "admin-change-email",
+      // Different case and spacing must not slip past the check.
+      { user_id: userId, email: " LIVE-CHANGE-DUP-B@example.test " },
+      fixtures.tokens.admin,
+    );
+    expect(response.status, response.raw).toBe(409);
+    expect(String(response.body.error)).toMatch(/already signs in/i);
+
+    expect(await loginEmail(userId)).toBe(first);
+    expect(await profileRow(userId)).toEqual(before);
+    expect(await emailAudits(userId)).toEqual([]);
+  });
+
+  it("refuses a blank, malformed or unchanged address with 400, changing nothing", async () => {
+    const email = "live-change-bad@example.test";
+    const userId = await repWithEmail(email);
+
+    for (const [value, message] of [
+      ["", /enter the new email/i],
+      ["   ", /enter the new email/i],
+      ["not-an-address", /not a valid email/i],
+      ["someone@example", /not a valid email/i],
+      [" LIVE-CHANGE-BAD@example.test", /already this user's email/i],
+    ] as const) {
+      const response = await invoke(
+        "admin-change-email",
+        { user_id: userId, email: value },
+        fixtures.tokens.admin,
+      );
+      expect(response.status, `${JSON.stringify(value)}: ${response.raw}`).toBe(
+        400,
+      );
+      expect(String(response.body.error)).toMatch(message);
+    }
+
+    expect(await loginEmail(userId)).toBe(email);
+    expect(await emailAudits(userId)).toEqual([]);
+  });
+
+  it("refuses a rep, for their own address and for anyone else's", async () => {
+    const email = "live-change-target@example.test";
+    const userId = await repWithEmail(email);
+
+    for (const target of [userId, fixtures.userIds.owner]) {
+      const response = await invoke(
+        "admin-change-email",
+        { user_id: target, email: "live-change-by-rep@example.test" },
+        fixtures.tokens.owner,
+      );
+      expect(response.status, response.raw).toBe(403);
+      expect(await emailAudits(target)).toEqual([]);
+    }
+
+    expect(await loginEmail(userId)).toBe(email);
+    expect(await loginEmail(fixtures.userIds.owner)).toBe(PERSONA_EMAILS.owner);
+  });
+
+  it("lets an admin change another admin's address", async () => {
+    const from = "live-change-admin-a@example.test";
+    const to = "live-change-admin-b@example.test";
+    const userId = await repWithEmail(from, null, "admin");
+
+    const response = await invoke(
+      "admin-change-email",
+      { user_id: userId, email: to },
+      fixtures.tokens.admin,
+    );
+    expect(response.status, response.raw).toBe(200);
+    expect(await loginEmail(userId)).toBe(to);
+    expect((await profileRow(userId)).role).toBe("admin");
+    expect(await emailAudits(userId)).toHaveLength(1);
+  });
+
+  it("404s on a user that does not exist", async () => {
+    const response = await invoke(
+      "admin-change-email",
+      {
+        user_id: "00000000-0000-4000-8000-0000000000ce",
+        email: "live-change-nobody@example.test",
+      },
+      fixtures.tokens.admin,
+    );
+    expect(response.status, response.raw).toBe(404);
   });
 });
 

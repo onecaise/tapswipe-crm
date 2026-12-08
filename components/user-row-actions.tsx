@@ -14,17 +14,19 @@ import { callAdminFunction, type ResetPassword } from "@/lib/admin-users";
 import type { Role } from "@/lib/auth";
 import { MIN_PASSWORD_LENGTH, isAcceptablePassword } from "@/lib/passwords";
 import { createClient } from "@/lib/supabase/client";
+import { ChangeEmailDialog } from "@/components/change-email-dialog";
 import { ConfirmPair } from "@/components/confirm-pair";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 /**
- * Deactivate / reactivate, reset password, and change role for one user.
+ * Deactivate / reactivate, reset password, change email, and change role for
+ * one user.
  *
- * Three of the four go through Edge Functions because they need the Auth Admin
+ * Four of the five go through Edge Functions because they need the Auth Admin
  * API or the service-role key. The role change goes through the set_user_role
  * RPC instead: it needs neither, only a server-side admin check and an audit
- * row, which is master plan §9's Tier 2. All four are checked server-side; none
+ * row, which is master plan §9's Tier 2. All five are checked server-side; none
  * of the disabling here is a security boundary.
  *
  * `isSelf` disables the destructive controls rather than hiding them, so it is
@@ -36,12 +38,15 @@ import { Input } from "@/components/ui/input";
 export function UserRowActions({
   userId,
   fullName,
+  email,
   role,
   isActive,
   isSelf,
 }: {
   userId: string;
   fullName: string;
+  /** The profiles copy of the sign-in address, shown in Change email. */
+  email: string | null;
   role: Role;
   isActive: boolean;
   isSelf: boolean;
@@ -302,20 +307,28 @@ export function UserRowActions({
                 </span>
               </form>
             ) : (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={busy !== null}
-                onClick={() => {
-                  setChosenPassword("");
-                  setShowChosen(false);
-                  setConfirming("password");
-                }}
-              >
-                <KeyRoundIcon size={14} />
-                Reset password
-              </Button>
+              <>
+                <ChangeEmailDialog
+                  userId={userId}
+                  fullName={fullName}
+                  currentEmail={email}
+                  disabled={busy !== null}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy !== null}
+                  onClick={() => {
+                    setChosenPassword("");
+                    setShowChosen(false);
+                    setConfirming("password");
+                  }}
+                >
+                  <KeyRoundIcon size={14} />
+                  Reset password
+                </Button>
+              </>
             )}
 
             {confirming === "active" ? (

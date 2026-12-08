@@ -220,6 +220,7 @@ async function UsersTable() {
                 <UserRowActions
                   userId={profile.id}
                   fullName={profile.full_name}
+                  email={profile.email}
                   role={profile.role}
                   isActive={profile.is_active}
                   isSelf={profile.id === viewer.id}

@@ -22,10 +22,12 @@ create table profiles (
   -- a whole new admin Edge Function, and without them two reps with the same
   -- full_name are indistinguishable in the only screen that manages accounts.
   --
-  -- Safe to denormalise only because nothing in this app changes an email after
-  -- creation -- there is no email-change flow, and GoTrue's would bypass this
-  -- column. If one is ever added, it has to write here too, and this comment is
-  -- the reason why. Nullable because rows created before this column exists
+  -- Safe to denormalise only because the one email-change flow writes both:
+  -- admin-change-email (Manage Users) updates auth.users and then this column,
+  -- and puts auth.users back if this write fails. The app has no self-service
+  -- change; GoTrue's own (PUT /auth/v1/user) would bypass this column. Any
+  -- other flow that changes an email has to write here too, and this comment
+  -- is the reason why. Nullable because rows created before this column exists
   -- have no value to backfill from within a migration that cannot see
   -- auth.users at plan time (the migration does backfill it; the column stays
   -- nullable so a future service-role insert that omits it fails visibly on

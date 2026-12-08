@@ -42,11 +42,11 @@ Never show a `functions.invoke()` error's `.message` to a user. Three call sites
 
 Moved in phase 14 of `docs/design/intake-and-reports.md` to keep CLAUDE.md from growing; `stage-merchant-import` was added in the same change. Binding, like the rest of this file.
 
-Fifteen functions, all registered in `supabase/config.toml` (unlisted ones won't deploy or serve):
+Sixteen functions, all registered in `supabase/config.toml` (unlisted ones won't deploy or serve):
 
 | Function | Purpose |
 | --- | --- |
-| `create-user`, `deactivate-user`, `admin-reset-password` | admin user management via `auth.admin` + `profiles`, each writing `audit_log` |
+| `create-user`, `deactivate-user`, `admin-reset-password`, `admin-change-email` | admin user management via `auth.admin` + `profiles`, each writing `audit_log` |
 | `submit-pre-app-secrets`, `read-pre-app-secrets` | encrypt/decrypt the four secrets tables |
 | `residual-import-file-url` | admin-only; two modes — `{file_name, processor, period}` creates a `rep_payout_batches` row (both required, the month in the window) and signs an upload into `residual-imports`, or, for a committed processor-month, answers `{exists}` and creates nothing; `replace_batch_id` (the prompt's Yes) creates a replacing batch, 409 once paid; `{batch_id}` signs a download of the stored file |
 | `parse-residual-import` | admin-only; reads a batch's six-column XLSX or CSV (Merchant Number as text: 6-20 letters and digits, matched by `mid_key()` in any case; a spreadsheet number over 15 digits or not whole is refused, use the CSV; 15 digits or fewer shown in exponent form is read by its stored value, phase 15) and stages each row for the owner of the merchant its MID names, with every refusal (`blockers`), the four `warnings` and advisory notes (`preview_flag`). Phase 15: filler rows (no MID, name, Volume or Residual) are skipped, a blank figure on a row with a MID is 0, figures round in exact decimal. **Idempotent** — clears the batch's staging rows first, so "add the merchant, then Read again" is one code path |

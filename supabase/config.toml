@@ -473,6 +473,15 @@ entrypoint = "./functions/admin-reset-password/index.ts"
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/admin-reset-password/*.html" ]
 
+# Admin-only: changes a user's sign-in email (auth.users and profiles.email
+# together). verify_jwt = false like every other function here; the handler
+# authenticates and checks is_admin() itself.
+[functions.admin-change-email]
+enabled = true
+verify_jwt = false
+import_map = "./functions/admin-change-email/deno.json"
+entrypoint = "./functions/admin-change-email/index.ts"
+
 [functions.submit-pre-app-secrets]
 enabled = true
 verify_jwt = false
