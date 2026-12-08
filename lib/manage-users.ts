@@ -42,6 +42,8 @@ export const USER_TAB_LABELS: Record<UserTab, string> = {
 
 export type RoleFilter = "all" | Role;
 
+export const ROLE_LABELS: Record<Role, string> = { admin: "Admin", agent: "Agent" };
+
 export const USER_SORT_KEYS = ["name", "role", "status", "created"] as const;
 export type UserSortKey = (typeof USER_SORT_KEYS)[number];
 export type UserSort = { key: UserSortKey; dir: "asc" | "desc" };

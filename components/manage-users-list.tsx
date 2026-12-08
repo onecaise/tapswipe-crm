@@ -11,6 +11,7 @@ import {
 
 import {
   DEFAULT_USER_SORT,
+  ROLE_LABELS,
   USER_TABS,
   USER_TAB_LABELS,
   cannotSubmitPreApps,
@@ -42,7 +43,8 @@ import {
 
 /**
  * Manage Users' list: search, Active / Deactivated / All tabs, a role filter,
- * sortable headers, and the rows themselves (a table from md up, cards below).
+ * sortable headers, and the rows themselves (a table where the list is 42rem
+ * wide or more, cards below that).
  *
  * All of it runs over the list the page already read; nothing here narrows
  * what the server returns. The rules are lib/manage-users.ts, pinned by
@@ -145,8 +147,12 @@ export function ManageUsersList({
             )}
           </div>
         ) : (
-          <>
-            <div className="hidden md:block">
+          // Table or cards by the list's OWN width, not the viewport's: with
+          // the sidebar pinned, a 768px iPad leaves about 460px, too narrow
+          // for six columns, while the same iPad with the sidebar hidden has
+          // room. 42rem is where the name and email column still gets ~170px.
+          <div className="[container-type:inline-size]">
+            <div className="hidden [@container(min-width:42rem)]:block">
               <UsersTable
                 users={shown}
                 viewerId={viewerId}
@@ -155,7 +161,10 @@ export function ManageUsersList({
                 onOpen={setOpenId}
               />
             </div>
-            <ul className="flex flex-col gap-3 md:hidden" aria-label="Users">
+            <ul
+              className="flex flex-col gap-3 [@container(min-width:42rem)]:hidden"
+              aria-label="Users"
+            >
               {shown.map((user) => (
                 <UserCard
                   key={user.id}
@@ -165,7 +174,7 @@ export function ManageUsersList({
                 />
               ))}
             </ul>
-          </>
+          </div>
         )}
       </div>
 
@@ -294,7 +303,8 @@ function SortHeader({
         type="button"
         onClick={() => onSort(sortKey)}
         className={cn(
-          "-ml-2 inline-flex min-h-10 items-center gap-1 rounded-md px-2 font-medium hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          // uppercase and tracking again: a <button> resets the header's text-transform.
+          "-ml-2 inline-flex min-h-10 items-center gap-1 rounded-md px-2 font-semibold uppercase tracking-wide hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           active && "text-foreground",
         )}
       >
@@ -336,11 +346,11 @@ function UsersTable({
       <TableHeader>
         <TableRow>
           {header("name")}
-          <TableHead className="w-32">Agent #</TableHead>
-          {header("role", "w-28")}
-          {header("status", "w-40")}
-          {header("created", "w-32")}
-          <TableHead className="w-16 text-right">
+          <TableHead className="w-24">Agent #</TableHead>
+          {header("role", "w-24")}
+          {header("status", "w-36")}
+          {header("created", "w-28")}
+          <TableHead className="w-14 text-right">
             <span className="sr-only">Actions</span>
           </TableHead>
         </TableRow>
@@ -394,9 +404,7 @@ const CANT_SUBMIT = "Can't submit pre-apps yet: legal names missing";
 /** A role is not a status: no status colour, and never brand red. */
 function RoleBadge({ role }: { role: ListedUser["role"] }) {
   return (
-    <Badge variant="secondary" className="capitalize">
-      {role}
-    </Badge>
+    <Badge variant="secondary">{ROLE_LABELS[role]}</Badge>
   );
 }
 
@@ -445,9 +453,27 @@ function NameBlock({
         )}
       </span>
       <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
-        {formatText(user.email)}
+        <EmailText email={user.email} />
       </span>
     </div>
+  );
+}
+
+/**
+ * An address with a line-break opportunity before the "@", so a narrow column
+ * breaks it as "first.last" / "@company.com" rather than mid-word. Still breaks
+ * anywhere if one half alone is too long, so it is never cut off.
+ */
+function EmailText({ email }: { email: string | null }) {
+  const text = formatText(email);
+  const at = text.indexOf("@");
+  if (at <= 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, at)}
+      <wbr />
+      {text.slice(at)}
+    </>
   );
 }
 

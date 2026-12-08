@@ -84,7 +84,7 @@ export function RepIdentityCell({
       <span className="flex items-start gap-1.5">
         {/* In full: an LLC name can run to sixty characters, and the details
             panel wraps it rather than cutting it off. */}
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm">
+        <span className="flex min-w-0 flex-col gap-0.5 text-sm">
           <span className="break-words">
             {legalName ?? EMPTY}
           </span>

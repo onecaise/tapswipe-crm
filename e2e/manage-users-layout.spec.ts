@@ -1,128 +1,138 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { PERSONAS, storageStateFor } from "./fixtures/seed";
+import {
+  PERSONAS,
+  clearImportedUsers,
+  seedManageUsersFixture,
+  storageStateFor,
+  type ManageUsersFixture,
+} from "./fixtures/seed";
 
 /**
- * Manage Users' layout at computer and iPad widths — layout being the one
- * thing only a browser can measure. What the columns contain is covered by
- * rep-identity, rep-split and user-import specs; this file only asks whether
- * all nine fit, and what happens when they do not.
+ * Manage Users' layout at computer, iPad and phone widths — layout being the
+ * one thing only a browser can measure. What the rows do is
+ * e2e/manage-users.spec.ts.
  *
- * The admin persona's row is the anchor: it exists in every run, and its name
- * and address are fixed strings.
+ * Nothing here depends on how many rows exist. The table has six columns, and
+ * the only one whose width comes from data (name over email) wraps an address
+ * rather than growing for it, so the table's width is bounded by its
+ * container at any row count. The checks are "no sideways scroll, anywhere",
+ * "every header is in view" and "the long fixture's email is whole", each of
+ * which holds with one row or a thousand. (The old nine-column version
+ * measured a scroll that depended on which leftover rows happened to exist,
+ * and flaked at 1024.)
  *
- * The 1440 fit does not depend on which rows exist. Every column whose width
- * comes from data is capped (name and email 8rem, agent number 4.5rem,
- * territory 6rem, legal names 8rem with the "can't submit pre-apps yet" badge
- * wrapping inside it), so the table's natural width is bounded: about 1080px
- * with every column at its widest at once, against 1126px available. Leftover
- * rows from other specs can only make a column wider up to its cap.
+ * The long-email row is seeded here so the wrap is always exercised.
  */
 
 test.use({ storageState: storageStateFor("admin") });
+test.describe.configure({ mode: "serial" });
 
-const HEADERS = [
-  "Name",
-  "Agent #",
-  "Territory",
-  "Legal names",
-  "Split",
-  "Role",
-  "Status",
-  "Created",
-  "Actions",
-];
+const HEADERS = ["Name", "Agent #", "Role", "Status", "Created"];
 
-const container = (page: Page) =>
-  page.locator('[data-slot="table-container"]');
+const stamp = `layout-${Date.now()}`;
+let F: ManageUsersFixture;
 
-async function overflow(page: Page) {
-  return container(page).evaluate((element) => ({
-    scrollWidth: element.scrollWidth,
-    clientWidth: element.clientWidth,
-    pageScrollWidth: document.documentElement.scrollWidth,
-    viewport: window.innerWidth,
-  }));
-}
+test.beforeAll(async () => {
+  F = await seedManageUsersFixture(stamp);
+});
+
+test.afterAll(async () => {
+  if (F) await clearImportedUsers(Object.values(F).map((u) => u.email), []);
+});
 
 async function openUsers(page: Page, width: number) {
   await page.setViewportSize({ width, height: 900 });
   await page.goto("/admin/users");
   await expect(
-    page.getByRole("row", { name: new RegExp(PERSONAS.admin.fullName) }),
+    page.getByText(PERSONAS.admin.fullName, { exact: true }).filter({ visible: true }).first(),
   ).toBeVisible();
 }
 
-test("at a desktop width every column fits without scrolling sideways", async ({
-  page,
-}) => {
-  await openUsers(page, 1440);
-
-  for (const name of HEADERS) {
-    await expect(page.getByRole("columnheader", { name, exact: true })).toBeInViewport();
-  }
-
-  const o = await overflow(page);
-  expect(o.scrollWidth, "table scrolls sideways").toBeLessThanOrEqual(o.clientWidth);
-  expect(o.pageScrollWidth, "page scrolls sideways").toBeLessThanOrEqual(o.viewport);
-
-  // The 1152px list cap is gone: the card spans the content column.
-  const box = await container(page).boundingBox();
-  expect(box!.width).toBeGreaterThan(1100);
-});
-
-/**
- * Shared by the two widths where nine columns do not fit: the card scrolls,
- * the page does not, and the name column stays put while it does.
- */
-async function expectCardScrollWithNamePinned(page: Page) {
-  const o = await overflow(page);
-  // The fallback: the card scrolls, the page does not.
-  expect(o.scrollWidth).toBeGreaterThan(o.clientWidth);
-  expect(o.pageScrollWidth, "page scrolls sideways").toBeLessThanOrEqual(o.viewport);
-
-  const nameCell = page
-    .getByRole("row", { name: new RegExp(PERSONAS.admin.fullName) })
-    .getByRole("cell")
-    .first();
-  const actionsHeader = page.getByRole("columnheader", { name: "Actions" });
-
-  const before = await nameCell.boundingBox();
-  await container(page).evaluate((element) => {
-    element.scrollLeft = element.scrollWidth;
-  });
-  await expect(actionsHeader).toBeInViewport();
-
-  const after = await nameCell.boundingBox();
-  expect(after!.x).toBeCloseTo(before!.x, 0);
-  await expect(nameCell).toBeInViewport();
+/** Page and table widths, re-read until stable so a late font or row cannot race it. */
+async function expectNoSidewaysScroll(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const table = document.querySelector('[data-slot="table-container"]');
+        const tableVisible = table instanceof HTMLElement && table.offsetParent !== null;
+        return {
+          page: document.documentElement.scrollWidth <= window.innerWidth,
+          table: !tableVisible || table.scrollWidth <= table.clientWidth,
+        };
+      }),
+    )
+    .toEqual({ page: true, table: true });
 }
 
-// 958px of content column is not enough for nine columns with their labels
-// as they are (the table needs about 975px with the fixture rows, more with
-// long agent numbers or territories), so 1024 keeps the card's own scroll.
-test("at 1024 with the sidebar hidden, the table scrolls inside its card, with the name column pinned", async ({
-  page,
-}) => {
+async function expectLongEmailWhole(page: Page) {
+  const email = page.getByText(F.longText.email, { exact: true }).filter({ visible: true });
+  await expect(email).toBeVisible();
+  expect(await email.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  const box = await email.boundingBox();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+}
+
+for (const width of [1440, 1024]) {
+  test(`at ${width} with the sidebar showing, every column fits and the email is whole`, async ({
+    page,
+  }) => {
+    await openUsers(page, width);
+    for (const name of HEADERS) {
+      await expect(page.getByRole("columnheader", { name, exact: true })).toBeInViewport();
+    }
+    // The ⋯ of the row furthest right is reachable without scrolling.
+    await expect(
+      page.getByRole("button", { name: `Actions for ${PERSONAS.admin.fullName}` }),
+    ).toBeInViewport();
+    await expectNoSidewaysScroll(page);
+    await expectLongEmailWhole(page);
+  });
+}
+
+test("at 1024 with the sidebar hidden, it still fits", async ({ page }) => {
   await openUsers(page, 1024);
   await page.getByRole("button", { name: "Hide menu" }).click();
   await expect(page.locator("#app-sidebar")).toBeHidden();
-
-  await expectCardScrollWithNamePinned(page);
+  await expectNoSidewaysScroll(page);
+  await expectLongEmailWhole(page);
 });
 
-test("long text carries its full value in a title", async ({ page }) => {
+// Table or cards follows the list's own width (42rem), not the viewport: the
+// pinned sidebar leaves an iPad about 460px, the hidden one about 700px.
+test("on an iPad with the sidebar showing it is cards; hidden, the table fits", async ({ page }) => {
+  await openUsers(page, 768);
+  await expect(page.getByRole("table")).toBeHidden();
+  await expect(page.getByRole("list", { name: "Users" })).toBeVisible();
+  await expectNoSidewaysScroll(page);
+  await expectLongEmailWhole(page);
+
+  await page.getByRole("button", { name: "Hide menu" }).click();
+  await expect(page.locator("#app-sidebar")).toBeHidden();
+  await expect(page.getByRole("table")).toBeVisible();
+  await expectNoSidewaysScroll(page);
+  await expectLongEmailWhole(page);
+});
+
+test("on a phone it is cards, with nothing off the side", async ({ page }) => {
+  await openUsers(page, 390);
+  await expect(page.getByRole("table")).toBeHidden();
+  await expect(page.getByRole("list", { name: "Users" })).toBeVisible();
+  await expectNoSidewaysScroll(page);
+  await expectLongEmailWhole(page);
+});
+
+test("long text is shown whole, not cut off with a title", async ({ page }) => {
   await openUsers(page, 1440);
   const row = page.getByRole("row", { name: new RegExp(PERSONAS.admin.fullName) });
+  await expect(row.getByText(PERSONAS.admin.fullName, { exact: true })).toBeVisible();
+  await expect(row.getByText(PERSONAS.admin.email, { exact: true })).toBeVisible();
 
-  await expect(row.getByTitle(PERSONAS.admin.fullName, { exact: true })).toBeVisible();
-  await expect(row.getByTitle(PERSONAS.admin.email, { exact: true })).toBeVisible();
-});
-
-test("on an iPad the table scrolls inside its card, with the name column pinned", async ({
-  page,
-}) => {
-  await openUsers(page, 768);
-
-  await expectCardScrollWithNamePinned(page);
+  // The long legal name, in the panel, whole.
+  await page.getByRole("searchbox", { name: "Search users" }).fill(F.longText.email);
+  await page.getByRole("button", { name: F.longText.fullName, exact: true }).click();
+  const panel = page.getByTestId("user-details-panel");
+  const legal = panel.getByText(/Extraordinarily Long Legal Business Name/).first();
+  await expect(legal).toBeVisible();
+  expect(await legal.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 });

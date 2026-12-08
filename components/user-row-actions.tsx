@@ -69,6 +69,12 @@ export function UserRowActions({
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  /**
+   * The item chosen, opened once the menu has finished closing. Opening it on
+   * the click itself left the closing menu's Escape listener mounted under the
+   * dialog, where it swallowed the first Escape meant to close the dialog.
+   */
+  const chosen = useRef<Dialog | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -145,26 +151,36 @@ export function UserRowActions({
         <DropdownMenuContent
           align="end"
           className="w-60"
-          // A dialog takes focus as the menu closes; returning it to the
-          // trigger here would race it.
-          onCloseAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={(event) => {
+            if (chosen.current === null) return; // closed with nothing chosen: focus goes back to ⋯
+            // The dialog takes focus instead of the trigger.
+            event.preventDefault();
+            setDialog(chosen.current);
+            chosen.current = null;
+          }}
         >
           <DropdownMenuItem
             className="min-h-10 text-sm"
-            onSelect={() => setDialog("email")}
+            onSelect={() => {
+              chosen.current = "email";
+            }}
           >
             Change email
           </DropdownMenuItem>
           <DropdownMenuItem
             className="min-h-10 text-sm"
-            onSelect={() => setDialog("password")}
+            onSelect={() => {
+              chosen.current = "password";
+            }}
           >
             Reset password
           </DropdownMenuItem>
           <DropdownMenuItem
             className="min-h-10 flex-col items-start gap-0.5 text-sm"
             disabled={isSelf}
-            onSelect={() => setDialog("role")}
+            onSelect={() => {
+              chosen.current = "role";
+            }}
           >
             Change role to {nextRole === "admin" ? "Admin" : "Agent"}
             {isSelf && <SelfNote />}
@@ -178,7 +194,9 @@ export function UserRowActions({
               isActive && "text-destructive focus:text-destructive",
             )}
             disabled={isSelf}
-            onSelect={() => setDialog("active")}
+            onSelect={() => {
+              chosen.current = "active";
+            }}
           >
             {isActive ? "Deactivate" : "Reactivate"}
             {isSelf && <SelfNote />}
@@ -265,6 +283,7 @@ function ResetPasswordDialog({
   fullName: string;
   onClose: () => void;
 }) {
+  const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -312,6 +331,9 @@ function ResetPasswordDialog({
       setError(callError ?? "Could not reset the password.");
     } else {
       setTempPassword(data.temporary_password);
+      // The reset sets must_change_password again; the row's "Never signed
+      // in" comes from it. This dialog keeps its state through the refresh.
+      router.refresh();
     }
     setChosenPassword("");
     setShowChosen(false);

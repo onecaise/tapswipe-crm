@@ -10,9 +10,9 @@ import {
  * Rep identity (phase 2 of docs/design/intake-and-reports.md), in a browser.
  *
  * What only a browser can show: that the create-user form actually sends the
- * two fields, and that the Manage Users cell renders the pair, edits it in
- * place through set_rep_identity(), and drops the "can't submit pre-apps yet"
- * marker once both are set. The RPC's rules are tests/rls; the functions'
+ * two fields, and that Manage Users' details panel renders the pair, edits it
+ * in place through set_rep_identity(), and drops the "can't submit pre-apps
+ * yet" marker (the row's icon and the panel's badge) once both are set. The RPC's rules are tests/rls; the functions'
  * handling is tests/live.
  *
  * Each test makes its own account with a unique address, so no persona's
@@ -66,9 +66,12 @@ test("the create-user screen stores both legal names, and Manage Users shows the
 
   await page.goto("/admin/users");
   const row = page.getByRole("row", { name: new RegExp(fullName) });
-  await expect(row.getByText("Ann Q. Ito", { exact: true })).toBeVisible();
-  await expect(row.getByText("Ito Payments LLC", { exact: true })).toBeVisible();
-  await expect(row.getByText("can't submit pre-apps yet")).toHaveCount(0);
+  await expect(row.getByRole("img", { name: /Can't submit pre-apps yet/ })).toHaveCount(0);
+  await row.getByRole("button", { name: fullName, exact: true }).click();
+  const panel = page.getByTestId("user-details-panel");
+  await expect(panel.getByText("Ann Q. Ito", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Ito Payments LLC", { exact: true })).toBeVisible();
+  await expect(panel.getByText("can't submit pre-apps yet", { exact: true })).toHaveCount(0);
 });
 
 test("Manage Users sets a rep's legal names in place and clears the can't-submit marker", async ({
@@ -79,18 +82,23 @@ test("Manage Users sets a rep's legal names in place and clears the can't-submit
 
   await page.goto("/admin/users");
   const row = page.getByRole("row", { name: new RegExp(fullName) });
-  await expect(row.getByText("can't submit pre-apps yet")).toBeVisible();
+  await expect(row.getByRole("img", { name: /Can't submit pre-apps yet/ })).toBeVisible();
 
-  await row
+  await row.getByRole("button", { name: fullName, exact: true }).click();
+  const panel = page.getByTestId("user-details-panel");
+  await expect(panel.getByText("can't submit pre-apps yet", { exact: true })).toBeVisible();
+  await panel
     .getByRole("button", { name: `Set legal names for ${fullName}` })
     .click();
-  await row.getByLabel(`Legal name for ${fullName}`, { exact: true }).fill("Bo Lee");
-  await row.getByLabel(`LLC legal name for ${fullName}`).fill("Bo Lee");
-  await row.getByRole("button", { name: "Save" }).click();
+  await panel.getByLabel(`Legal name for ${fullName}`, { exact: true }).fill("Bo Lee");
+  await panel.getByLabel(`LLC legal name for ${fullName}`).fill("Bo Lee");
+  await panel.getByRole("button", { name: "Save" }).click();
 
   // A rep with no LLC has their own legal name in both (memo A16).
-  await expect(row.getByText("Bo Lee", { exact: true })).toHaveCount(2);
-  await expect(row.getByText("can't submit pre-apps yet")).toHaveCount(0);
+  await expect(panel.getByText("Bo Lee", { exact: true })).toHaveCount(2);
+  await expect(panel.getByText("can't submit pre-apps yet", { exact: true })).toHaveCount(0);
+  await panel.getByRole("button", { name: "Close details" }).click();
+  await expect(row.getByRole("img", { name: /Can't submit pre-apps yet/ })).toHaveCount(0);
 
   const [profile] = await importedProfiles([WITHOUT_NAMES]);
   expect(profile).toMatchObject({

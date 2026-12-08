@@ -71,16 +71,18 @@ export default function ManageUsersPage() {
             {/* Secondary to "New user": one rep at a time is the ordinary case,
                 and a bulk import is the thing you reach for when onboarding a
                 book of them. */}
-            <Button asChild variant="outline" size="sm">
+            <Button asChild variant="outline" size="sm" className="min-h-10 min-w-10">
               <Link href="/admin/users/import">
-                <UploadIcon size={16} />
-                Import reps
+                <UploadIcon size={16} aria-hidden />
+                {/* Icon-only on a phone, so the page title keeps its width;
+                    the words stay for a screen reader. */}
+                <span className="sr-only sm:not-sr-only">Import reps</span>
               </Link>
             </Button>
-            <Button asChild size="sm">
+            <Button asChild size="sm" className="min-h-10 min-w-10">
               <Link href="/admin/users/new">
-                <UserPlusIcon size={16} />
-                New user
+                <UserPlusIcon size={16} aria-hidden />
+                <span className="sr-only sm:not-sr-only">New user</span>
               </Link>
             </Button>
           </div>

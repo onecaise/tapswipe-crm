@@ -3,7 +3,11 @@
 import { useEffect, useRef } from "react";
 import { XIcon } from "lucide-react";
 
-import { cannotSubmitPreApps, type ListedUser } from "@/lib/manage-users";
+import {
+  ROLE_LABELS,
+  cannotSubmitPreApps,
+  type ListedUser,
+} from "@/lib/manage-users";
 import { formatText } from "@/lib/format";
 import { AgentNumberCell } from "@/components/agent-number-cell";
 import { RepIdentityCell } from "@/components/rep-identity-cell";
@@ -83,9 +87,7 @@ export function UserDetailsPanel({
               {formatText(user.email)}
             </p>
             <div className="mt-1 flex flex-wrap items-start gap-2">
-              <Badge variant="secondary" className="capitalize">
-                {user.role}
-              </Badge>
+              <Badge variant="secondary">{ROLE_LABELS[user.role]}</Badge>
               <UserStatus user={user} />
             </div>
           </div>

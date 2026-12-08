@@ -4675,3 +4675,109 @@ export async function proposalsTitled(title: string): Promise<number> {
   if (error) throw new Error(`proposals ${title}: ${error.message}`);
   return count ?? 0;
 }
+
+/**
+ * Manage Users' fixture rows (e2e/manage-users.spec.ts and the layout spec):
+ * one of each state the list has to draw, all under one name prefix so a spec
+ * can find them and clearImportedUsers() can remove them.
+ *
+ *   active      — signed in before, legal names set
+ *   deactivated — is_active false (and banned in GoTrue, as deactivate-user does)
+ *   newHire     — still on the temporary password, no legal names
+ *   longText    — a long email and a long legal name, for the layout checks
+ *
+ * Written as the service role, the way create-user writes them.
+ */
+export type ManageUsersFixture = Record<
+  "active" | "deactivated" | "newHire" | "longText",
+  { id: string; email: string; fullName: string }
+>;
+
+export const MANAGE_USERS_LONG_LEGAL_NAME =
+  "Extraordinarily Long Legal Business Name Merchant Services Holdings International LLC";
+
+export async function seedManageUsersFixture(stamp: string): Promise<ManageUsersFixture> {
+  const { apiUrl, serviceKey } = localStackConfig();
+  const db = createClient(apiUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const rows = {
+    active: {
+      email: `e2e-mu-active-${stamp}@tapswipe.test`,
+      fullName: `E2E MU Active ${stamp}`,
+      profile: { legal_name: "Ava Active", llc_legal_name: "Ava Active LLC", must_change_password: false, is_active: true },
+    },
+    deactivated: {
+      email: `e2e-mu-gone-${stamp}@tapswipe.test`,
+      fullName: `E2E MU Deactivated ${stamp}`,
+      profile: { legal_name: "Dee Gone", llc_legal_name: "Dee Gone", must_change_password: false, is_active: false },
+    },
+    newHire: {
+      email: `e2e-mu-new-${stamp}@tapswipe.test`,
+      fullName: `E2E MU New Hire ${stamp}`,
+      profile: { legal_name: null, llc_legal_name: null, must_change_password: true, is_active: true },
+    },
+    longText: {
+      email: `e2e-mu-a-very-long-email-address-to-check-wrapping-${stamp}@tapswipe-long-subdomain.test`,
+      fullName: `E2E MU Long Text ${stamp}`,
+      profile: {
+        legal_name: MANAGE_USERS_LONG_LEGAL_NAME,
+        llc_legal_name: MANAGE_USERS_LONG_LEGAL_NAME,
+        must_change_password: false,
+        is_active: true,
+      },
+    },
+  } as const;
+
+  const out = {} as ManageUsersFixture;
+  for (const [key, row] of Object.entries(rows) as [keyof ManageUsersFixture, (typeof rows)[keyof typeof rows]][]) {
+    const { data: created, error } = await db.auth.admin.createUser({
+      email: row.email,
+      password: E2E_PASSWORD,
+      email_confirm: true,
+    });
+    if (error || !created.user) throw new Error(`seedManageUsersFixture ${key}: ${error?.message}`);
+    const { error: profileError } = await db.from("profiles").insert({
+      id: created.user.id,
+      full_name: row.fullName,
+      email: row.email,
+      role: "agent",
+      ...row.profile,
+    });
+    if (profileError) throw new Error(`seedManageUsersFixture ${key} profile: ${profileError.message}`);
+    if (!row.profile.is_active) {
+      await db.auth.admin.updateUserById(created.user.id, { ban_duration: "876000h" });
+    }
+    out[key] = { id: created.user.id, email: row.email, fullName: row.fullName };
+  }
+  return out;
+}
+
+/** One profile's role and active flag, and the audit verbs written about it. */
+export async function manageUsersState(userId: string): Promise<{
+  role: string;
+  is_active: boolean;
+  agent_number: string | null;
+  audit: string[];
+}> {
+  const { apiUrl, serviceKey } = localStackConfig();
+  const db = createClient(apiUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: profile, error } = await db
+    .from("profiles")
+    .select("role, is_active, agent_number")
+    .eq("id", userId)
+    .single();
+  if (error || !profile) throw new Error(`manageUsersState: ${error?.message}`);
+  const { data: audit } = await db
+    .from("audit_log")
+    .select("action")
+    .eq("row_id", userId)
+    .order("id", { ascending: true });
+  return {
+    ...(profile as { role: string; is_active: boolean; agent_number: string | null }),
+    audit: (audit ?? []).map((row) => (row as { action: string }).action),
+  };
+}
