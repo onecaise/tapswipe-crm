@@ -10,12 +10,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 /**
- * One rep's agent number, set or cleared in place on the users list.
+ * One rep's agent number, set or cleared in place in Manage Users' details
+ * panel (components/user-details-panel.tsx).
  *
- * Its own cell rather than another control in the Actions column, which already
- * carries a role select, Reset password and Deactivate and has no room left. It
- * is also a different kind of thing: the other three act on an account, this
- * edits a field.
+ * In the panel rather than the row's actions menu: the menu's items act on an
+ * account, this edits a field.
  *
  * Writes through the set_agent_number RPC — profiles has no UPDATE policy at all,
  * so there is no supabase-js update to make here even for an admin. The RPC is
@@ -68,20 +67,16 @@ export function AgentNumberCell({
     return (
       <span className="flex items-center gap-1.5">
         {/* Monospace so 0/O and 1/l are separable — this is a code someone
-            reconciles against a spreadsheet, not a name. Truncated past 4.5rem,
-            the full code in a title: it can run to 32 characters, and at its
-            natural width one long code would widen the column for every row. */}
-        <span
-          className="max-w-[4.5rem] truncate font-mono text-xs"
-          title={agentNumber ?? undefined}
-        >
+            reconciles against a spreadsheet, not a name. Shown in full: the
+            details panel has the width a table column did not. */}
+        <span className="min-w-0 break-all font-mono text-sm">
           {agentNumber ?? EMPTY}
         </span>
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="h-6 px-1.5"
+          className="h-10 w-10 shrink-0 px-0"
           aria-label={`${agentNumber === null ? "Set" : "Change"} agent number for ${fullName}`}
           onClick={() => {
             setValue(agentNumber ?? "");
@@ -89,7 +84,7 @@ export function AgentNumberCell({
             setEditing(true);
           }}
         >
-          <PencilIcon size={12} />
+          <PencilIcon aria-hidden />
         </Button>
       </span>
     );
@@ -115,12 +110,12 @@ export function AgentNumberCell({
               setError(null);
             }
           }}
-          className="h-7 w-24 font-mono text-xs"
+          className="min-h-10 w-40 font-mono text-sm"
         />
         <Button
           type="button"
           size="sm"
-          className="h-7"
+          className="min-h-10"
           disabled={busy}
           onClick={() => void save()}
         >
@@ -130,7 +125,7 @@ export function AgentNumberCell({
           type="button"
           variant="ghost"
           size="sm"
-          className="h-7"
+          className="min-h-10"
           disabled={busy}
           onClick={() => {
             setEditing(false);

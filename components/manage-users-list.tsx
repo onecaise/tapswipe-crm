@@ -1,0 +1,493 @@
+"use client";
+
+import { useMemo, useRef, useState } from "react";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ChevronsUpDownIcon,
+  FileWarningIcon,
+  SearchIcon,
+} from "lucide-react";
+
+import {
+  DEFAULT_USER_SORT,
+  USER_TABS,
+  USER_TAB_LABELS,
+  cannotSubmitPreApps,
+  nextSort,
+  tabCounts,
+  visibleUsers,
+  type ListedUser,
+  type RoleFilter,
+  type UserSort,
+  type UserSortKey,
+  type UserTab,
+} from "@/lib/manage-users";
+import { EMPTY, formatText } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { UserDetailsPanel } from "@/components/user-details-panel";
+import { UserRowActions } from "@/components/user-row-actions";
+import { UserStatus } from "@/components/user-status";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+/**
+ * Manage Users' list: search, Active / Deactivated / All tabs, a role filter,
+ * sortable headers, and the rows themselves (a table from md up, cards below).
+ *
+ * All of it runs over the list the page already read; nothing here narrows
+ * what the server returns. The rules are lib/manage-users.ts, pinned by
+ * tests/unit/manage-users.test.ts.
+ *
+ * A row shows who (name, the full email, agent number), role and one status,
+ * plus a ⋯ menu for the account actions. Everything else is in the details
+ * panel, opened by clicking the row.
+ */
+export function ManageUsersList({
+  users,
+  viewerId,
+}: {
+  users: ListedUser[];
+  viewerId: string;
+}) {
+  const [query, setQuery] = useState("");
+  const [tab, setTab] = useState<UserTab>("active");
+  const [role, setRole] = useState<RoleFilter>("all");
+  const [sort, setSort] = useState<UserSort>(DEFAULT_USER_SORT);
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  const counts = useMemo(() => tabCounts(users, query, role), [users, query, role]);
+  const shown = useMemo(
+    () => visibleUsers(users, { query, tab, role, sort }),
+    [users, query, tab, role, sort],
+  );
+  // The latest copy, so an edit made in the panel shows there after refresh.
+  const openUser = openId === null ? null : users.find((u) => u.id === openId) ?? null;
+
+  const filtered = query.trim() !== "" || role !== "all";
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+        <div className="relative w-full md:max-w-sm">
+          <label htmlFor="users-search" className="sr-only">
+            Search users
+          </label>
+          <SearchIcon
+            aria-hidden
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            id="users-search"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search name, email or agent #"
+            autoComplete="off"
+            className="min-h-10 pl-9 text-sm"
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <label htmlFor="users-role" className="text-sm text-muted-foreground">
+            Role
+          </label>
+          <select
+            id="users-role"
+            value={role}
+            onChange={(event) => setRole(event.target.value as RoleFilter)}
+            className="min-h-10 rounded-lg border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            <option value="all">All roles</option>
+            <option value="admin">Admin</option>
+            <option value="agent">Agent</option>
+          </select>
+        </div>
+      </div>
+
+      <StatusTabs tab={tab} counts={counts} onChange={setTab} />
+
+      <div
+        role="tabpanel"
+        id="users-tabpanel"
+        aria-labelledby={`users-tab-${tab}`}
+        className="flex flex-col gap-3"
+      >
+        <p className="text-sm text-muted-foreground" aria-live="polite">
+          {shown.length === 1 ? "1 user" : `${shown.length} users`}
+          {filtered ? " match" : ""}
+        </p>
+
+        {shown.length === 0 ? (
+          <div className="flex flex-col items-start gap-2 rounded-xl border bg-card p-5 text-sm">
+            <p>{users.length === 0 ? "No users found." : "No users match."}</p>
+            {filtered && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-10"
+                onClick={() => {
+                  setQuery("");
+                  setRole("all");
+                }}
+              >
+                Clear search and filter
+              </Button>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="hidden md:block">
+              <UsersTable
+                users={shown}
+                viewerId={viewerId}
+                sort={sort}
+                onSort={(key) => setSort((current) => nextSort(current, key))}
+                onOpen={setOpenId}
+              />
+            </div>
+            <ul className="flex flex-col gap-3 md:hidden" aria-label="Users">
+              {shown.map((user) => (
+                <UserCard
+                  key={user.id}
+                  user={user}
+                  isSelf={user.id === viewerId}
+                  onOpen={() => setOpenId(user.id)}
+                />
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+
+      {openUser && (
+        <UserDetailsPanel
+          key={openUser.id}
+          user={openUser}
+          isSelf={openUser.id === viewerId}
+          onClose={() => setOpenId(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Tabs, by the ARIA pattern: one tab stop, arrow keys (and Home / End) move
+ * between them and select as they go.
+ */
+function StatusTabs({
+  tab,
+  counts,
+  onChange,
+}: {
+  tab: UserTab;
+  counts: Record<UserTab, number>;
+  onChange: (tab: UserTab) => void;
+}) {
+  const refs = useRef<Record<UserTab, HTMLButtonElement | null>>({
+    active: null,
+    deactivated: null,
+    all: null,
+  });
+
+  const move = (next: UserTab) => {
+    onChange(next);
+    refs.current[next]?.focus();
+  };
+
+  return (
+    <div role="tablist" aria-label="Account status" className="flex flex-wrap gap-2">
+      {USER_TABS.map((option, index) => {
+        const selected = option === tab;
+        return (
+          <button
+            key={option}
+            ref={(element) => {
+              refs.current[option] = element;
+            }}
+            type="button"
+            role="tab"
+            id={`users-tab-${option}`}
+            aria-selected={selected}
+            aria-controls="users-tabpanel"
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onChange(option)}
+            onKeyDown={(event) => {
+              const last = USER_TABS.length - 1;
+              const to =
+                event.key === "ArrowRight"
+                  ? USER_TABS[index === last ? 0 : index + 1]
+                  : event.key === "ArrowLeft"
+                    ? USER_TABS[index === 0 ? last : index - 1]
+                    : event.key === "Home"
+                      ? USER_TABS[0]
+                      : event.key === "End"
+                        ? USER_TABS[last]
+                        : null;
+              if (to) {
+                event.preventDefault();
+                move(to);
+              }
+            }}
+            // FilterTabs' chip look: black when selected, never brand red.
+            className={cn(
+              "inline-flex min-h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+              selected
+                ? "bg-foreground text-card"
+                : "bg-muted text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {USER_TAB_LABELS[option]}
+            <span
+              className={cn(
+                "rounded-full px-1.5 text-xs tabular-nums",
+                selected ? "bg-card/20" : "bg-card",
+              )}
+            >
+              {counts[option]}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const SORTABLE: { key: UserSortKey; label: string }[] = [
+  { key: "name", label: "Name" },
+  { key: "role", label: "Role" },
+  { key: "status", label: "Status" },
+  { key: "created", label: "Created" },
+];
+
+function SortHeader({
+  sortKey,
+  label,
+  sort,
+  onSort,
+  className,
+}: {
+  sortKey: UserSortKey;
+  label: string;
+  sort: UserSort;
+  onSort: (key: UserSortKey) => void;
+  className?: string;
+}) {
+  const active = sort.key === sortKey;
+  const Icon = !active ? ChevronsUpDownIcon : sort.dir === "asc" ? ArrowUpIcon : ArrowDownIcon;
+  return (
+    <TableHead
+      className={className}
+      aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        className={cn(
+          "-ml-2 inline-flex min-h-10 items-center gap-1 rounded-md px-2 font-medium hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          active && "text-foreground",
+        )}
+      >
+        {label}
+        <Icon aria-hidden className={cn("size-3.5", !active && "opacity-50")} />
+      </button>
+    </TableHead>
+  );
+}
+
+function UsersTable({
+  users,
+  viewerId,
+  sort,
+  onSort,
+  onOpen,
+}: {
+  users: ListedUser[];
+  viewerId: string;
+  sort: UserSort;
+  onSort: (key: UserSortKey) => void;
+  onOpen: (id: string) => void;
+}) {
+  const header = (key: UserSortKey, className?: string) => {
+    const column = SORTABLE.find((c) => c.key === key)!;
+    return (
+      <SortHeader
+        sortKey={key}
+        label={column.label}
+        sort={sort}
+        onSort={onSort}
+        className={className}
+      />
+    );
+  };
+
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          {header("name")}
+          <TableHead className="w-32">Agent #</TableHead>
+          {header("role", "w-28")}
+          {header("status", "w-40")}
+          {header("created", "w-32")}
+          <TableHead className="w-16 text-right">
+            <span className="sr-only">Actions</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {users.map((user) => (
+          <TableRow
+            key={user.id}
+            data-user-id={user.id}
+            className="cursor-pointer"
+            onClick={() => onOpen(user.id)}
+          >
+            <TableCell className="whitespace-normal py-3">
+              <NameBlock
+                user={user}
+                isSelf={user.id === viewerId}
+                onOpen={() => onOpen(user.id)}
+              />
+            </TableCell>
+            <TableCell className="font-mono text-sm [overflow-wrap:anywhere] whitespace-normal">
+              {user.agent_number ?? EMPTY}
+            </TableCell>
+            <TableCell>
+              <RoleBadge role={user.role} />
+            </TableCell>
+            <TableCell className="whitespace-normal">
+              <UserStatus user={user} />
+            </TableCell>
+            <TableCell className="text-sm text-muted-foreground">
+              {user.created_label}
+            </TableCell>
+            <TableCell className="py-1 text-right">
+              <UserRowActions
+                userId={user.id}
+                fullName={user.full_name}
+                email={user.email}
+                role={user.role}
+                isActive={user.is_active}
+                isSelf={user.id === viewerId}
+              />
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+const CANT_SUBMIT = "Can't submit pre-apps yet: legal names missing";
+
+/** A role is not a status: no status colour, and never brand red. */
+function RoleBadge({ role }: { role: ListedUser["role"] }) {
+  return (
+    <Badge variant="secondary" className="capitalize">
+      {role}
+    </Badge>
+  );
+}
+
+/**
+ * The name (a button, so the panel opens from the keyboard too) over the full
+ * email. The email wraps where it must rather than being cut off: it is the one
+ * thing an admin has to read here, and two reps can share a name.
+ */
+function NameBlock({
+  user,
+  isSelf,
+  onOpen,
+}: {
+  user: ListedUser;
+  isSelf: boolean;
+  onOpen: () => void;
+}) {
+  const blocked = cannotSubmitPreApps(user);
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpen();
+          }}
+          className="rounded-sm text-left text-sm font-semibold [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {user.full_name}
+        </button>
+        {isSelf && <span className="text-sm text-muted-foreground">you</span>}
+        {blocked && (
+          // Amber, the "waiting on someone" colour; the details panel says
+          // the same in words. role="img" so its label is read out.
+          <span
+            role="img"
+            aria-label={CANT_SUBMIT}
+            title={CANT_SUBMIT}
+            className="inline-flex text-warning"
+            data-testid="cant-submit-icon"
+          >
+            <FileWarningIcon aria-hidden className="size-4" />
+          </span>
+        )}
+      </span>
+      <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+        {formatText(user.email)}
+      </span>
+    </div>
+  );
+}
+
+function UserCard({
+  user,
+  isSelf,
+  onOpen,
+}: {
+  user: ListedUser;
+  isSelf: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <li
+      data-user-id={user.id}
+      className="flex cursor-pointer flex-col gap-3 rounded-xl border bg-card p-4"
+      onClick={onOpen}
+    >
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <NameBlock user={user} isSelf={isSelf} onOpen={onOpen} />
+        </div>
+        <UserRowActions
+          userId={user.id}
+          fullName={user.full_name}
+          email={user.email}
+          role={user.role}
+          isActive={user.is_active}
+          isSelf={isSelf}
+        />
+      </div>
+      <div className="flex flex-wrap items-start gap-2">
+        <RoleBadge role={user.role} />
+        <UserStatus user={user} />
+        {user.agent_number && (
+          <span className="ml-auto font-mono text-sm text-muted-foreground">
+            #{user.agent_number}
+          </span>
+        )}
+      </div>
+    </li>
+  );
+}

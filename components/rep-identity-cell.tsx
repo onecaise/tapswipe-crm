@@ -12,8 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 /**
- * A rep's legal name and LLC legal name, set or changed in place on the users
- * list (phase 2 of docs/design/intake-and-reports.md).
+ * A rep's legal name and LLC legal name, set or changed in place in Manage
+ * Users' details panel (phase 2 of docs/design/intake-and-reports.md).
  *
  * The TerritoryCell shape, with two fields because set_rep_identity() writes the
  * pair in one call. That RPC is the only write path: profiles has no UPDATE
@@ -82,22 +82,17 @@ export function RepIdentityCell({
   if (!editing) {
     return (
       <span className="flex items-start gap-1.5">
-        {/* Capped and truncated, the full name in a title: an LLC name can
-            run to sixty characters, and at its natural width it alone pushed
-            Manage Users into scrolling sideways. */}
-        <span className="flex min-w-0 max-w-[8rem] flex-col gap-0.5 text-sm">
-          <span className="truncate" title={legalName ?? undefined}>
+        {/* In full: an LLC name can run to sixty characters, and the details
+            panel wraps it rather than cutting it off. */}
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm">
+          <span className="break-words">
             {legalName ?? EMPTY}
           </span>
-          <span
-            className="truncate text-xs text-muted-foreground"
-            title={llcLegalName ?? undefined}
-          >
+          <span className="break-words text-sm text-muted-foreground">
             {llcLegalName ?? EMPTY}
           </span>
           {/* Amber, not red: waiting on an admin, like "temp password".
-              Allowed to wrap onto two lines (the cell is whitespace-nowrap):
-              on one line it was the widest thing in the column. */}
+              The list row carries the same state as a small icon. */}
           {role === "agent" && missing && (
             <StatusBadge
               intent="warning"
@@ -111,7 +106,7 @@ export function RepIdentityCell({
           type="button"
           variant="ghost"
           size="sm"
-          className="h-6 px-1.5"
+          className="h-10 w-10 shrink-0 px-0"
           aria-label={`${missing ? "Set" : "Change"} legal names for ${fullName}`}
           onClick={() => {
             setLegal(legalName ?? "");
@@ -120,7 +115,7 @@ export function RepIdentityCell({
             setEditing(true);
           }}
         >
-          <PencilIcon size={12} />
+          <PencilIcon aria-hidden />
         </Button>
       </span>
     );
@@ -145,7 +140,7 @@ export function RepIdentityCell({
         autoFocus
         onChange={(event) => setLegal(event.target.value)}
         onKeyDown={onKeyDown}
-        className="h-7 w-40 text-xs"
+        className="min-h-10 w-full text-sm"
       />
       <Input
         aria-label={`LLC legal name for ${fullName}`}
@@ -155,13 +150,13 @@ export function RepIdentityCell({
         disabled={busy}
         onChange={(event) => setLlc(event.target.value)}
         onKeyDown={onKeyDown}
-        className="h-7 w-40 text-xs"
+        className="min-h-10 w-full text-sm"
       />
       <span className="flex items-center gap-1.5">
         <Button
           type="button"
           size="sm"
-          className="h-7"
+          className="min-h-10"
           disabled={busy}
           onClick={() => void save()}
         >
@@ -171,14 +166,14 @@ export function RepIdentityCell({
           type="button"
           variant="ghost"
           size="sm"
-          className="h-7"
+          className="min-h-10"
           disabled={busy}
           onClick={cancel}
         >
           Cancel
         </Button>
       </span>
-      <span className="max-w-[12rem] whitespace-normal text-xs text-muted-foreground">
+      <span className="text-xs text-muted-foreground">
         No LLC? Enter their own legal name in both. A blank box clears it.
       </span>
       {error && <span className="text-xs text-destructive">{error}</span>}

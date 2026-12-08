@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AtSignIcon } from "lucide-react";
 
 import { callAdminFunction, type ChangedEmail } from "@/lib/admin-users";
 import { resolveNewEmail } from "@/lib/emails";
@@ -11,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 /**
- * "Change email" on a Manage Users row: moves the account to a new sign-in
+ * "Change email" from a Manage Users row's actions menu: moves the account to a new sign-in
  * address through admin-change-email, which is the boundary (admin only, the
  * address validated again, a taken one refused).
  *
@@ -21,21 +20,29 @@ import { Input } from "@/components/ui/input";
  *
  * `currentEmail` is the profiles copy the row already shows. The function reads
  * the authoritative one from Auth itself.
+ *
+ * Mounted by the menu when "Change email" is chosen and open from the moment
+ * it mounts: the menu item is its trigger now, not a button of its own.
+ * `onClose` runs when it closes, however it closes.
  */
 export function ChangeEmailDialog({
   userId,
   fullName,
   currentEmail,
-  disabled,
+  onClose,
 }: {
   userId: string;
   fullName: string;
   currentEmail: string | null;
-  disabled: boolean;
+  onClose: () => void;
 }) {
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
-  const [open, setOpen] = useState(false);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+  const [open, setOpen] = useState(true);
   const [step, setStep] = useState<"edit" | "confirm" | "done">("edit");
   const [value, setValue] = useState("");
   const [touched, setTouched] = useState(false);
@@ -47,24 +54,18 @@ export function ChangeEmailDialog({
     const dialog = ref.current;
     if (!open || !dialog) return;
     dialog.showModal();
-    const onClose = () => setOpen(false);
-    dialog.addEventListener("close", onClose);
-    return () => dialog.removeEventListener("close", onClose);
+    const handleClose = () => {
+      setOpen(false);
+      onCloseRef.current();
+    };
+    dialog.addEventListener("close", handleClose);
+    return () => dialog.removeEventListener("close", handleClose);
   }, [open]);
 
   const check = resolveNewEmail(value, currentEmail);
   const titleId = `change-email-title-${userId}`;
   const inputId = `change-email-input-${userId}`;
   const hintId = `change-email-hint-${userId}`;
-
-  const start = () => {
-    setStep("edit");
-    setValue("");
-    setTouched(false);
-    setError(null);
-    setResult(null);
-    setOpen(true);
-  };
 
   const submit = async () => {
     if (!check.ok) return;
@@ -88,17 +89,6 @@ export function ChangeEmailDialog({
 
   return (
     <>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={disabled}
-        onClick={start}
-      >
-        <AtSignIcon size={14} />
-        Change email
-      </Button>
-
       {open && (
         <dialog
           ref={ref}

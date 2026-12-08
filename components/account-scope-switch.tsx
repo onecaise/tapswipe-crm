@@ -9,6 +9,7 @@ import {
   ACCOUNT_SCOPE_LABELS,
   ACCOUNT_SCOPE_PARAM,
   accountScopeAppliesTo,
+  accountScopeHiddenOn,
   parseAccountScope,
   withoutScopeParam,
   type AccountScopeMode,
@@ -47,6 +48,8 @@ export function AccountScopeSwitch({ cookieMode }: { cookieMode: AccountScopeMod
       router.refresh();
     });
   };
+
+  if (accountScopeHiddenOn(pathname)) return null;
 
   return (
     <div

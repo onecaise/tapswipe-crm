@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 /**
- * A rep's split rate (memo §0b.4), set in place on the users list. Admin-only
+ * A rep's split rate (memo §0b.4), set in place in Manage Users' details panel. Admin-only
  * by construction: the page is behind requireAdmin().
  *
  * The TerritoryCell shape. Writes through set_rep_split(), the only write path
@@ -80,7 +80,7 @@ export function SplitRateCell({
           type="button"
           variant="ghost"
           size="sm"
-          className="h-6 px-1.5"
+          className="h-10 w-10 shrink-0 px-0"
           aria-label={`Change split rate for ${fullName}`}
           onClick={() => {
             setValue(String(Number(Number(rate).toFixed(2))));
@@ -88,7 +88,7 @@ export function SplitRateCell({
             setEditing(true);
           }}
         >
-          <PencilIcon size={12} />
+          <PencilIcon aria-hidden />
         </Button>
       </span>
     );
@@ -111,12 +111,12 @@ export function SplitRateCell({
             }
             if (event.key === "Escape") cancel();
           }}
-          className="h-7 w-20 text-xs"
+          className="min-h-10 w-24 text-sm"
         />
         <Button
           type="button"
           size="sm"
-          className="h-7"
+          className="min-h-10"
           disabled={busy}
           onClick={() => void save()}
         >
@@ -126,14 +126,14 @@ export function SplitRateCell({
           type="button"
           variant="ghost"
           size="sm"
-          className="h-7"
+          className="min-h-10"
           disabled={busy}
           onClick={cancel}
         >
           Cancel
         </Button>
       </span>
-      <span className="max-w-[10rem] whitespace-normal text-xs text-muted-foreground">
+      <span className="text-xs text-muted-foreground">
         0 to 50. Applies to pre-apps submitted from now on.
       </span>
       {error && <span className="text-xs text-destructive">{error}</span>}

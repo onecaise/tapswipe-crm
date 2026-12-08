@@ -4,6 +4,7 @@ import {
   accountScopeAppliesTo,
   accountScopeEligible,
   accountScopeFor,
+  accountScopeHiddenOn,
   parseAccountScope,
   resolveAccountScope,
   withoutScopeParam,
@@ -66,6 +67,14 @@ describe("where it applies", () => {
     }
     for (const path of ["/merchants/12", "/pre-apps/3", "/payouts/2026-07", "/support-tickets/9", "/tasks", "/notes", "/proposals"]) {
       expect(accountScopeAppliesTo(path), path).toBe(false);
+    }
+  });
+
+  it("is hidden on Manage Users only, not on the pages beneath it", () => {
+    expect(accountScopeHiddenOn("/admin/users")).toBe(true);
+    expect(accountScopeHiddenOn("/admin/users/")).toBe(true);
+    for (const path of ["/admin/users/new", "/admin/users/import", "/tasks", "/merchants", "/dashboard"]) {
+      expect(accountScopeHiddenOn(path), path).toBe(false);
     }
   });
 

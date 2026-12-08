@@ -1,39 +1,53 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CheckIcon,
   CopyIcon,
   EyeIcon,
   EyeOffIcon,
-  KeyRoundIcon,
+  MoreHorizontalIcon,
 } from "lucide-react";
 
 import { callAdminFunction, type ResetPassword } from "@/lib/admin-users";
 import type { Role } from "@/lib/auth";
 import { MIN_PASSWORD_LENGTH, isAcceptablePassword } from "@/lib/passwords";
 import { createClient } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
 import { ChangeEmailDialog } from "@/components/change-email-dialog";
-import { ConfirmPair } from "@/components/confirm-pair";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 
+type Dialog = "email" | "password" | "role" | "active";
+
 /**
- * Deactivate / reactivate, reset password, change email, and change role for
- * one user.
+ * One user's "more actions" (⋯) menu on Manage Users: change email, reset
+ * password, change role, and deactivate / reactivate.
  *
- * Four of the five go through Edge Functions because they need the Auth Admin
+ * Three of the four go through Edge Functions because they need the Auth Admin
  * API or the service-role key. The role change goes through the set_user_role
  * RPC instead: it needs neither, only a server-side admin check and an audit
- * row, which is master plan §9's Tier 2. All five are checked server-side; none
- * of the disabling here is a security boundary.
+ * row, which is master plan §9's Tier 2. All four are checked server-side;
+ * none of the disabling here is a security boundary.
  *
- * `isSelf` disables the destructive controls rather than hiding them, so it is
- * obvious *why* they cannot be used. Both the function and the RPC refuse a
- * self-target anyway — an admin switching off or demoting their own account
- * loses the screen they are standing on, and if they were the last one nobody
- * could undo it.
+ * Each item opens a dialog; nothing happens on the click alone. The role
+ * change and deactivate / reactivate each confirm by name, saying what the
+ * change does. Deactivate is the menu's last item, set apart and in the
+ * destructive colour; nothing on the row itself is red.
+ *
+ * `isSelf` disables role and active rather than hiding them, so it is obvious
+ * *why* they cannot be used. Both the function and the RPC refuse a self-target
+ * anyway: an admin switching off or demoting their own account loses the screen
+ * they are standing on, and if they were the last one nobody could undo it.
  */
 export function UserRowActions({
   userId,
@@ -52,60 +66,238 @@ export function UserRowActions({
   isSelf: boolean;
 }) {
   const router = useRouter();
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
-  const [busy, setBusy] = useState<null | "active" | "password" | "role">(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<
-    null | "active" | "password" | "role"
-  >(null);
-  /**
-   * The role picked but not yet committed.
-   *
-   * Changing this select used to write straight through. Promoting someone to
-   * admin hands them every record in the company, and it was the one control
-   * here that did something irreversible-ish with no confirmation while its two
-   * neighbours both had one.
-   */
-  const [pendingRole, setPendingRole] = useState<Role | null>(null);
-  const [tempPassword, setTempPassword] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  /**
-   * The temporary password the admin typed into the reset form, if any. Blank
-   * means "generate one" — the function decides, and the result screen shows
-   * whichever was set. Cleared whenever the form closes so one rep's password
-   * is never left sitting in another row's field.
-   */
-  const [chosenPassword, setChosenPassword] = useState("");
-  const [showChosen, setShowChosen] = useState(false);
-  const chosenBlank = chosenPassword.trim() === "";
-  const chosenTooShort =
-    !chosenBlank && !isAcceptablePassword(chosenPassword);
 
-  const closeResetForm = () => {
-    setConfirming(null);
-    setChosenPassword("");
-    setShowChosen(false);
+  const nextRole: Role = role === "admin" ? "agent" : "admin";
+
+  const close = () => {
+    setDialog(null);
+    setError(null);
+    setBusy(false);
+    // The menu item that opened the dialog is gone; the ⋯ button is where the
+    // keyboard was.
+    requestAnimationFrame(() => triggerRef.current?.focus());
   };
 
   const toggleActive = async () => {
-    setBusy("active");
+    setBusy(true);
     setError(null);
-    setConfirming(null);
 
     const { error: callError } = await callAdminFunction("deactivate-user", {
       user_id: userId,
       is_active: !isActive,
     });
 
-    if (callError) setError(callError);
-    setBusy(null);
-    if (!callError) router.refresh();
+    setBusy(false);
+    if (callError) {
+      setError(callError);
+      return;
+    }
+    close();
+    router.refresh();
   };
 
-  const resetPassword = async () => {
-    setBusy("password");
+  const changeRole = async () => {
+    setBusy(true);
     setError(null);
-    setConfirming(null);
+
+    const supabase = createClient();
+    const { error: rpcError } = await supabase.rpc("set_user_role", {
+      target_user_id: userId,
+      new_role: nextRole,
+    });
+
+    setBusy(false);
+    // Every raise in set_user_role is written to be read by a person ("cannot
+    // demote the last active admin"), so it is shown verbatim.
+    if (rpcError) {
+      setError(rpcError.message);
+      return;
+    }
+    close();
+    router.refresh();
+  };
+
+  return (
+    // Clicks inside never reach the row, whose click opens the details panel.
+    <div
+      className="flex justify-end"
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => event.stopPropagation()}
+    >
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            ref={triggerRef}
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-10 w-10"
+            aria-label={`Actions for ${fullName}`}
+          >
+            <MoreHorizontalIcon aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="w-60"
+          // A dialog takes focus as the menu closes; returning it to the
+          // trigger here would race it.
+          onCloseAutoFocus={(event) => event.preventDefault()}
+        >
+          <DropdownMenuItem
+            className="min-h-10 text-sm"
+            onSelect={() => setDialog("email")}
+          >
+            Change email
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            className="min-h-10 text-sm"
+            onSelect={() => setDialog("password")}
+          >
+            Reset password
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            className="min-h-10 flex-col items-start gap-0.5 text-sm"
+            disabled={isSelf}
+            onSelect={() => setDialog("role")}
+          >
+            Change role to {nextRole === "admin" ? "Admin" : "Agent"}
+            {isSelf && <SelfNote />}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className={cn(
+              "min-h-10 flex-col items-start gap-0.5 text-sm",
+              // Deactivating takes access away, so it reads as destructive;
+              // reactivating gives it back and does not borrow the colour.
+              isActive && "text-destructive focus:text-destructive",
+            )}
+            disabled={isSelf}
+            onSelect={() => setDialog("active")}
+          >
+            {isActive ? "Deactivate" : "Reactivate"}
+            {isSelf && <SelfNote />}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      {dialog === "email" && (
+        <ChangeEmailDialog
+          userId={userId}
+          fullName={fullName}
+          currentEmail={email}
+          onClose={close}
+        />
+      )}
+
+      {dialog === "password" && (
+        <ResetPasswordDialog userId={userId} fullName={fullName} onClose={close} />
+      )}
+
+      {dialog === "role" && (
+        <ConfirmDialog
+          testId="change-role-dialog"
+          title={
+            nextRole === "admin"
+              ? `Make ${fullName} an admin?`
+              : `Make ${fullName} an agent?`
+          }
+          confirmLabel={nextRole === "admin" ? "Make admin" : "Make agent"}
+          onConfirm={() => void changeRole()}
+          onClose={close}
+          busy={busy}
+          error={error}
+        >
+          <p>
+            {nextRole === "admin"
+              ? "They will see and change every record in the company, and manage users."
+              : "They will see only their own records, and lose access to admin pages."}
+          </p>
+        </ConfirmDialog>
+      )}
+
+      {dialog === "active" && (
+        <ConfirmDialog
+          testId="change-active-dialog"
+          title={isActive ? `Deactivate ${fullName}?` : `Reactivate ${fullName}?`}
+          confirmLabel={isActive ? "Deactivate" : "Reactivate"}
+          destructive={isActive}
+          onConfirm={() => void toggleActive()}
+          onClose={close}
+          busy={busy}
+          error={error}
+        >
+          <p>
+            {isActive
+              ? "They will no longer be able to sign in. Their deals and residuals are kept."
+              : "They will be able to sign in again with their existing password."}
+          </p>
+        </ConfirmDialog>
+      )}
+    </div>
+  );
+}
+
+function SelfNote() {
+  return (
+    <span className="text-xs text-muted-foreground">
+      Not available on your own account
+    </span>
+  );
+}
+
+/**
+ * Reset password: the form the row used to open in place, in a dialog. An
+ * optional temporary password the admin types (blank generates one), then the
+ * new temporary password shown once with Copy.
+ */
+function ResetPasswordDialog({
+  userId,
+  fullName,
+  onClose,
+}: {
+  userId: string;
+  fullName: string;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [tempPassword, setTempPassword] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  /**
+   * The temporary password the admin typed, if any. Blank means "generate
+   * one": the function decides, and the result shows whichever was set. Lives
+   * only as long as the dialog, so one rep's password is never left sitting in
+   * another's field.
+   */
+  const [chosenPassword, setChosenPassword] = useState("");
+  const [showChosen, setShowChosen] = useState(false);
+  const chosenBlank = chosenPassword.trim() === "";
+  const chosenTooShort = !chosenBlank && !isAcceptablePassword(chosenPassword);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    dialog.showModal();
+    const handleClose = () => onCloseRef.current();
+    dialog.addEventListener("close", handleClose);
+    return () => dialog.removeEventListener("close", handleClose);
+  }, []);
+
+  const resetPassword = async () => {
+    setBusy(true);
+    setError(null);
 
     const { data, error: callError } = await callAdminFunction<ResetPassword>(
       "admin-reset-password",
@@ -123,27 +315,7 @@ export function UserRowActions({
     }
     setChosenPassword("");
     setShowChosen(false);
-    setBusy(null);
-  };
-
-  const changeRole = async (nextRole: Role) => {
-    if (nextRole === role) return;
-    setBusy("role");
-    setError(null);
-    setConfirming(null);
-
-    const supabase = createClient();
-    const { error: rpcError } = await supabase.rpc("set_user_role", {
-      target_user_id: userId,
-      new_role: nextRole,
-    });
-
-    // Every raise in set_user_role is written to be read by a person ("cannot
-    // demote the last active admin"), so it is shown verbatim.
-    if (rpcError) setError(rpcError.message);
-    setBusy(null);
-    if (!rpcError) router.refresh();
-    setPendingRole(null);
+    setBusy(false);
   };
 
   const copy = async () => {
@@ -153,216 +325,137 @@ export function UserRowActions({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // Replaces the row's controls while a one-time secret is on screen, so it
-  // cannot be scrolled past and lost.
-  if (tempPassword) {
-    return (
-      <div className="flex flex-col items-end gap-1.5">
-        <span className="text-xs text-muted-foreground">
-          New temporary password — shown once
-        </span>
-        <div className="flex items-center gap-2">
-          {/* text-sm, not text-xs: this is a string someone reads down a phone
-              line or types by hand, and at the row's default size it rendered
-              noticeably smaller than the same value on the create-user page.
-              tracking-wide so 0/O and 1/l are separable. */}
-          <code className="rounded-lg bg-muted px-2 py-1 font-mono text-sm tracking-wide">
-            {tempPassword}
-          </code>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void copy()}
-          >
-            {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
-            {copied ? "Copied" : "Copy"}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setTempPassword(null)}
-          >
-            Done
-          </Button>
-        </div>
-      </div>
-    );
-  }
+  const titleId = `reset-password-title-${userId}`;
+  const inputId = `reset-password-${userId}`;
+  const hintId = `reset-password-hint-${userId}`;
 
   return (
-    <div className="flex flex-col items-end gap-1.5">
-      {/* Wraps rather than holding all three controls on one line: this is
-          the widest column on Manage Users, and letting it wrap at a laptop
-          width is most of what lets the other eight fit beside it. */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {/* Shows the pending choice while it waits to be confirmed, so the
-            select reflects what was picked rather than snapping back and
-            looking like the click was lost. */}
-        <select
-          aria-label={`Role for ${fullName}`}
-          value={pendingRole ?? role}
-          disabled={isSelf || busy !== null}
-          onChange={(event) => {
-            setPendingRole(event.target.value as Role);
-            setConfirming("role");
-          }}
-          className="h-8 rounded-lg border border-input bg-card px-2 text-xs disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        >
-          <option value="agent">Agent</option>
-          <option value="admin">Admin</option>
-        </select>
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      data-testid="reset-password-dialog"
+      onCancel={(event) => {
+        if (busy) event.preventDefault();
+      }}
+      className="w-full max-w-none rounded-none border bg-card p-0 text-left text-foreground backdrop:bg-foreground/40 sm:max-w-md sm:rounded-xl"
+    >
+      <div className="flex flex-col gap-4 whitespace-normal p-5 text-sm">
+        <h2 id={titleId} className="text-lg font-semibold">
+          Reset password for {fullName}
+        </h2>
 
-        {confirming === "role" && pendingRole !== null && (
-          <ConfirmPair
-            label={
-              pendingRole === "admin"
-                ? "Make admin — they will see every record in the company?"
-                : "Make agent — they will see only their own records?"
-            }
-            confirmLabel="Change role"
-            onConfirm={() => void changeRole(pendingRole)}
-            onCancel={() => {
-              setPendingRole(null);
-              setConfirming(null);
-            }}
-            busy={busy === "role"}
-          />
-        )}
-
-        {/* Hidden while a role change is pending. The role prompt is a sentence
-            rather than a word, and the row cannot hold it plus two more
-            controls without wrapping into something unreadable. */}
-        {confirming !== "role" && (
+        {tempPassword ? (
           <>
-            {confirming === "password" ? (
-              <form
-                className="flex flex-col items-end gap-1.5"
-                aria-label={`Reset password for ${fullName}`}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  if (!chosenTooShort) void resetPassword();
-                }}
-              >
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <label
-                    htmlFor={`reset-password-${userId}`}
-                    className="text-xs text-muted-foreground"
-                  >
-                    Temporary password (optional)
-                  </label>
-                  <Input
-                    id={`reset-password-${userId}`}
-                    // Masked by default, revealable: the admin has to read it
-                    // out, and a typo they cannot see is the whole risk.
-                    type={showChosen ? "text" : "password"}
-                    value={chosenPassword}
-                    onChange={(event) => setChosenPassword(event.target.value)}
-                    // Not the admin's own credential; nothing should save it.
-                    autoComplete="off"
-                    aria-describedby={`reset-password-hint-${userId}`}
-                    aria-invalid={chosenTooShort || undefined}
-                    disabled={busy === "password"}
-                    className="h-8 w-40 text-xs"
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setShowChosen((shown) => !shown)}
-                    aria-pressed={showChosen}
-                    aria-label={showChosen ? "Hide password" : "Show password"}
-                  >
-                    {showChosen ? <EyeOffIcon size={14} /> : <EyeIcon size={14} />}
-                  </Button>
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={busy === "password" || chosenTooShort}
-                  >
-                    {busy === "password" ? "Working…" : "Reset"}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy === "password"}
-                    onClick={closeResetForm}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-                <span
-                  id={`reset-password-hint-${userId}`}
-                  // Wraps to the form's width; the cell is whitespace-nowrap.
-                  className={
-                    chosenTooShort
-                      ? "max-w-[22rem] whitespace-normal text-right text-xs text-destructive"
-                      : "max-w-[22rem] whitespace-normal text-right text-xs text-muted-foreground"
-                  }
-                >
-                  At least {MIN_PASSWORD_LENGTH} characters. Leave blank to
-                  generate one. The rep must choose their own at first login.
-                </span>
-              </form>
-            ) : (
-              <>
-                <ChangeEmailDialog
-                  userId={userId}
-                  fullName={fullName}
-                  currentEmail={email}
-                  disabled={busy !== null}
-                />
+            <div className="flex flex-col gap-1.5">
+              <span className="text-muted-foreground">
+                New temporary password — shown once
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {/* tracking-wide so 0/O and 1/l are separable: this is a string
+                    someone reads down a phone line or types by hand. */}
+                <code className="rounded-lg bg-muted px-2 py-1 font-mono text-sm tracking-wide break-all">
+                  {tempPassword}
+                </code>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={busy !== null}
-                  onClick={() => {
-                    setChosenPassword("");
-                    setShowChosen(false);
-                    setConfirming("password");
-                  }}
+                  className="min-h-10"
+                  onClick={() => void copy()}
                 >
-                  <KeyRoundIcon size={14} />
-                  Reset password
+                  {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+                  {copied ? "Copied" : "Copy"}
                 </Button>
-              </>
-            )}
-
-            {confirming === "active" ? (
-              <ConfirmPair
-                label={isActive ? "Deactivate?" : "Reactivate?"}
-                onConfirm={() => void toggleActive()}
-                onCancel={() => setConfirming(null)}
-                busy={busy === "active"}
-                destructive={isActive}
-              />
-            ) : (
+              </div>
+              <span className="text-muted-foreground">
+                They must choose their own password when they next sign in.
+              </span>
+            </div>
+            <div className="flex justify-end">
               <Button
                 type="button"
-                // Deactivation is destructive and reads as such; reactivation is
-                // not, so it must not borrow the same colour.
-                variant={isActive ? "destructive" : "outline"}
-                size="sm"
-                disabled={isSelf || busy !== null}
-                onClick={() => setConfirming("active")}
-                title={
-                  isSelf
-                    ? "You cannot change your own account's active state"
-                    : ""
-                }
+                className="min-h-10"
+                onClick={() => ref.current?.close()}
               >
-                {isActive ? "Deactivate" : "Reactivate"}
+                Done
               </Button>
-            )}
+            </div>
           </>
+        ) : (
+          <form
+            className="flex flex-col gap-4"
+            aria-label={`Reset password for ${fullName}`}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!chosenTooShort) void resetPassword();
+            }}
+          >
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={inputId} className="text-muted-foreground">
+                Temporary password (optional)
+              </label>
+              <div className="flex items-center gap-2">
+                <Input
+                  id={inputId}
+                  // Masked by default, revealable: the admin has to read it
+                  // out, and a typo they cannot see is the whole risk.
+                  type={showChosen ? "text" : "password"}
+                  value={chosenPassword}
+                  onChange={(event) => setChosenPassword(event.target.value)}
+                  // Not the admin's own credential; nothing should save it.
+                  autoComplete="off"
+                  autoFocus
+                  aria-describedby={hintId}
+                  aria-invalid={chosenTooShort || undefined}
+                  disabled={busy}
+                  className="min-h-10"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-10 w-10 shrink-0"
+                  onClick={() => setShowChosen((shown) => !shown)}
+                  aria-pressed={showChosen}
+                  aria-label={showChosen ? "Hide password" : "Show password"}
+                >
+                  {showChosen ? <EyeOffIcon /> : <EyeIcon />}
+                </Button>
+              </div>
+              <span
+                id={hintId}
+                className={chosenTooShort ? "text-destructive" : "text-muted-foreground"}
+              >
+                At least {MIN_PASSWORD_LENGTH} characters. Leave blank to
+                generate one. The rep must choose their own at first login.
+              </span>
+            </div>
+            {error && (
+              <p role="alert" className="text-destructive">
+                {error}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-10"
+                disabled={busy}
+                onClick={() => ref.current?.close()}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                className="min-h-10"
+                disabled={busy || chosenTooShort}
+              >
+                {busy ? "Working…" : "Reset password"}
+              </Button>
+            </div>
+          </form>
         )}
       </div>
-
-      {error && <span className="text-xs text-destructive">{error}</span>}
-    </div>
+    </dialog>
   );
 }
-

@@ -102,6 +102,18 @@ export function accountScopeAppliesTo(pathname: string): boolean {
 }
 
 /**
+ * Pages where the switch is not shown at all, rather than shown with "(not on
+ * this page)". Manage Users lists accounts, not anyone's book, so the choice
+ * means nothing there and the control was only clutter.
+ */
+export const ACCOUNT_SCOPE_HIDDEN_PATHS = ["/admin/users"] as const;
+
+export function accountScopeHiddenOn(pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  return (ACCOUNT_SCOPE_HIDDEN_PATHS as readonly string[]).includes(path);
+}
+
+/**
  * The current URL with ?scope= removed, so a choice made with the switch is
  * the cookie's from then on rather than overridden by a stale query string.
  */

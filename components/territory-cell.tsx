@@ -13,12 +13,8 @@ import { Input } from "@/components/ui/input";
 const MAX_TERRITORY = 64;
 
 /**
- * One rep's sales territory, set or cleared in place on the users list.
- *
- * Deliberately the same shape as AgentNumberCell next to it — its own cell
- * rather than another control in the Actions column, which already carries a
- * role select, Reset password and Deactivate. It is also a different kind of
- * thing from those three: they act on an account, this edits a field.
+ * One rep's sales territory, set or cleared in place in Manage Users' details
+ * panel. Deliberately the same shape as AgentNumberCell above it.
  *
  * Writes through the set_territory RPC. profiles has no UPDATE policy *and* no
  * UPDATE grant for `authenticated`, so there is no supabase-js update to make
@@ -79,19 +75,14 @@ export function TerritoryCell({
   if (!editing) {
     return (
       <span className="flex items-center gap-1.5">
-        {/* Truncated past 6rem, the full label in a title, so one long
-            territory does not widen the column for every row. */}
-        <span
-          className="max-w-[6rem] truncate text-sm"
-          title={territory ?? undefined}
-        >
+        <span className="min-w-0 break-words text-sm">
           {territory ?? EMPTY}
         </span>
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="h-6 px-1.5"
+          className="h-10 w-10 shrink-0 px-0"
           aria-label={`${territory === null ? "Set" : "Change"} territory for ${fullName}`}
           onClick={() => {
             setValue(territory ?? "");
@@ -99,7 +90,7 @@ export function TerritoryCell({
             setEditing(true);
           }}
         >
-          <PencilIcon size={12} />
+          <PencilIcon aria-hidden />
         </Button>
       </span>
     );
@@ -125,12 +116,12 @@ export function TerritoryCell({
               setError(null);
             }
           }}
-          className="h-7 w-28 text-xs"
+          className="min-h-10 w-48 text-sm"
         />
         <Button
           type="button"
           size="sm"
-          className="h-7"
+          className="min-h-10"
           disabled={busy}
           onClick={() => void save()}
         >
@@ -140,7 +131,7 @@ export function TerritoryCell({
           type="button"
           variant="ghost"
           size="sm"
-          className="h-7"
+          className="min-h-10"
           disabled={busy}
           onClick={() => {
             setEditing(false);
