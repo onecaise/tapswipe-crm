@@ -46,8 +46,9 @@ test.afterAll(async () => {
   if (F) await clearImportedUsers(Object.values(F).map((u) => u.email), []);
 });
 
+// Anchored: a partner's row also says "Partner of <rep>".
 const rowFor = (page: Page, fullName: string) =>
-  page.getByRole("row", { name: new RegExp(fullName) });
+  page.getByRole("row", { name: new RegExp(`^${fullName}`) });
 
 async function open(page: Page) {
   await page.goto("/admin/users");
@@ -56,7 +57,7 @@ async function open(page: Page) {
 }
 
 async function openPanel(page: Page, fullName: string) {
-  await rowFor(page, fullName).getByRole("button", { name: fullName }).click();
+  await rowFor(page, fullName).getByRole("button", { name: fullName, exact: true }).click();
   const panel = page.getByTestId("user-details-panel");
   await expect(panel.getByRole("heading", { name: fullName })).toBeVisible();
   return panel;

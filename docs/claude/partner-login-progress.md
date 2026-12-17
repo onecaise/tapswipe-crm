@@ -54,6 +54,13 @@ No Edge Function changes in step 1.
   `e2e/partner-login-admin.spec.ts` (flag on: add, tag, remove; flag off with
   `PARTNER_LOGIN_UI=0`: nothing rendered).
 
+Verified 17 Dec 2026 (local only): `npm test` 3483 / 155 files (was 3377 / 150);
+`tsc`, lint, build clean; after `db reset` + stop/start + `functions serve`,
+`npm run test:live` 429 (was 416); e2e `partner-login-admin` + `manage-users` +
+`manage-users-layout` 28 passed, 1 skipped (the flag-off half), and with
+`PARTNER_LOGIN_UI=0` the flag-off test passes. Reverting the `add_agent_delegate`
+call makes the spec fail (no partner listed), so it is not vacuous.
+
 Choices made against the memo (step 1):
 
 - `my_acting_context()` omits `principal` for an inactive caller too, not only
