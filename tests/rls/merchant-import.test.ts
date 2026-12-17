@@ -238,6 +238,7 @@ describe("the staging tables", () => {
     );
   });
 
+  // 28 since 20261217163453: agent_delegates.delegate_id and .principal_id.
   it("reference no profiles row, so no profiles FK or teardown list grows", async () => {
     expect(
       await count(
@@ -246,7 +247,7 @@ describe("the staging tables", () => {
            and conrelid in ('merchant_import_batches'::regclass, 'merchant_import_rows'::regclass)`,
       ),
     ).toBe(0);
-    expect(await count(db, `select count(*) from pg_constraint where contype = 'f' and confrelid = 'profiles'::regclass`)).toBe(26);
+    expect(await count(db, `select count(*) from pg_constraint where contype = 'f' and confrelid = 'profiles'::regclass`)).toBe(28);
   });
 
   it("keep their blocker and note vocabularies identical to the parser's", async () => {

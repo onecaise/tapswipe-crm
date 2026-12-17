@@ -29,6 +29,16 @@ import { defineConfig, devices } from "@playwright/test";
 
 const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 
+/**
+ * Partner logins (docs/design/partner-login.md) are behind PARTNER_LOGIN_UI,
+ * a server-only flag. ON for the e2e server unless the run says otherwise
+ * (PARTNER_LOGIN_UI=0 npx playwright test e2e/partner-login-admin.spec.ts
+ * proves the flag-off case). Set here on process.env too, so a spec reads the
+ * value the server was started with. A REUSED dev server keeps whatever it was
+ * started with: stop a stale one on :3000 first (e2e-run-hygiene).
+ */
+process.env.PARTNER_LOGIN_UI = process.env.PARTNER_LOGIN_UI ?? "1";
+
 export default defineConfig({
   // Relative to this config file. NOT import.meta.dirname: Playwright
   // transpiles the config to CJS (the vitest configs get ESM only because of
@@ -86,6 +96,7 @@ export default defineConfig({
   webServer: {
     command: "npm run dev",
     url: BASE_URL,
+    env: { PARTNER_LOGIN_UI: process.env.PARTNER_LOGIN_UI },
     reuseExistingServer: true,
     timeout: 120_000,
     stdout: "ignore",

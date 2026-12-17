@@ -143,6 +143,19 @@ const emails = new Set(PEOPLE.map((p) => p.email));
 for (const user of existing?.users ?? []) {
   if (!user.email || !emails.has(user.email)) continue;
 
+  // agent_delegates (20261217163453, partner login): delegate_id and
+  // principal_id, the twenty-seventh and twenty-eighth references to
+  // profiles(id), both NO ACTION. Any delegation row naming this user from
+  // either side -- live or revoked history -- goes first, before any other
+  // step. Checked: an unchecked failure resurfaces as email_exists next run.
+  const { error: delegatesError } = await db
+    .from("agent_delegates")
+    .delete()
+    .or(`delegate_id.eq.${user.id},principal_id.eq.${user.id}`);
+  if (delegatesError) {
+    throw new Error(`Could not delete partner logins: ${delegatesError.message}`);
+  }
+
   // profiles.manager_id — the NINETEENTH reference to profiles(id), and the one
   // deliberately NOT in the list above, which deletes rows: the row carrying a
   // manager_id is another rep's whole profile, so this is an UPDATE.

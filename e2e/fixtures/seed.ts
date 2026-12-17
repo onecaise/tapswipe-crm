@@ -2598,6 +2598,18 @@ export async function clearImportedUsers(
 
   for (const user of list?.users ?? []) {
     if (!user.email || !wanted.has(user.email.toLowerCase())) continue;
+    // agent_delegates (20261217163453, partner login): delegate_id and
+    // principal_id, the twenty-seventh and twenty-eighth references to
+    // profiles(id), both NO ACTION. Any delegation row naming this user from
+    // either side -- live or revoked history -- goes first, before any other
+    // step. Checked: an unchecked failure resurfaces as email_exists next run.
+    const { error: delegatesError } = await db
+      .from("agent_delegates")
+      .delete()
+      .or(`delegate_id.eq.${user.id},principal_id.eq.${user.id}`);
+    if (delegatesError) {
+      throw new Error(`Could not delete partner logins: ${delegatesError.message}`);
+    }
     await db.from("audit_log").delete().eq("actor_id", user.id);
     await db.from("audit_log").delete().eq("row_id", user.id);
     // profiles.manager_id, one of twenty-one references to profiles(id) and the
@@ -4752,6 +4764,46 @@ export async function seedManageUsersFixture(stamp: string): Promise<ManageUsers
     out[key] = { id: created.user.id, email: row.email, fullName: row.fullName };
   }
   return out;
+}
+
+/**
+ * A partner login's agent_delegates rows (live and revoked, oldest first) and
+ * the partner-login audit verbs written by the admin persona about them.
+ */
+export async function partnerLoginState(delegateId: string): Promise<{
+  rows: { id: number; principal_id: string; revoked_at: string | null }[];
+  audit: string[];
+  is_active: boolean;
+}> {
+  const { apiUrl, serviceKey } = localStackConfig();
+  const db = createClient(apiUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: rows, error } = await db
+    .from("agent_delegates")
+    .select("id, principal_id, revoked_at")
+    .eq("delegate_id", delegateId)
+    .order("id", { ascending: true });
+  if (error) throw new Error(`partnerLoginState: ${error.message}`);
+  const ids = (rows ?? []).map((r) => r.id as number);
+  const { data: audit } = ids.length
+    ? await db
+        .from("audit_log")
+        .select("action")
+        .eq("table_name", "agent_delegates")
+        .in("row_id", ids.map(String))
+        .order("id", { ascending: true })
+    : { data: [] };
+  const { data: profile } = await db
+    .from("profiles")
+    .select("is_active")
+    .eq("id", delegateId)
+    .single();
+  return {
+    rows: (rows ?? []) as { id: number; principal_id: string; revoked_at: string | null }[],
+    audit: (audit ?? []).map((a) => a.action as string),
+    is_active: Boolean(profile?.is_active),
+  };
 }
 
 /** One profile's role and active flag, and the audit verbs written about it. */

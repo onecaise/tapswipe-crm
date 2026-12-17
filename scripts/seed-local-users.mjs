@@ -145,6 +145,19 @@ const PROFILE_REFERENCES = [
 ];
 
 for (const user of existing.users.filter((user) => wanted.has(user.email))) {
+  // agent_delegates (20261217163453, partner login): delegate_id and
+  // principal_id, the twenty-seventh and twenty-eighth references to
+  // profiles(id), both NO ACTION. Any delegation row naming this user from
+  // either side -- live or revoked history -- goes first, before any other
+  // step. Checked: an unchecked failure resurfaces as email_exists next run.
+  const { error: delegatesError } = await admin
+    .from("agent_delegates")
+    .delete()
+    .or(`delegate_id.eq.${user.id},principal_id.eq.${user.id}`);
+  if (delegatesError) {
+    throw new Error(`Could not delete partner logins: ${delegatesError.message}`);
+  }
+
   // profiles.manager_id -- one of twenty-one references to profiles(id) and the one
   // that is NOT in PROFILE_REFERENCES above, deliberately. That list DELETES
   // rows, and the row carrying a manager_id is another rep's whole profile.

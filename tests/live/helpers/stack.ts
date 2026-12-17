@@ -726,6 +726,24 @@ export async function clearOverrides(
   if (overridesError) throw new Error(`Could not delete overrides: ${overridesError.message}`);
 }
 
+/**
+ * agent_delegates (20261217163453, partner login): delegate_id and
+ * principal_id are the TWENTY-SEVENTH and TWENTY-EIGHTH references to
+ * profiles(id), both NO ACTION. A delegation row -- live, or revoked history
+ * -- naming this user from either side blocks deleteUser, so every one goes
+ * first, before any other teardown step. Errors are thrown, not swallowed.
+ */
+export async function clearAgentDelegates(
+  admin: SupabaseClient,
+  userId: string,
+): Promise<void> {
+  const { error } = await admin
+    .from("agent_delegates")
+    .delete()
+    .or(`delegate_id.eq.${userId},principal_id.eq.${userId}`);
+  if (error) throw new Error(`Could not delete partner logins for ${userId}: ${error.message}`);
+}
+
 async function clearMarketingMaterials(
   admin: SupabaseClient,
   userId: string,
@@ -822,6 +840,9 @@ export async function teardownFixtures(): Promise<void> {
   );
 
   for (const user of stale) {
+    // Partner logins first: both columns are NO ACTION references to profiles.
+    await clearAgentDelegates(admin, user.id);
+
     // All four owner types, not just merchant. The key is
     // {agent_id}/{owner_type}/{owner_id}/{uuid}, so anything filed against a
     // lead, pre-app or ticket used to survive teardown — invisible, since the
@@ -954,6 +975,7 @@ export async function teardownFixtures(): Promise<void> {
  */
 export async function deleteUserCompletely(userId: string): Promise<void> {
   const admin = adminClient();
+  await clearAgentDelegates(admin, userId);
   await admin.from("audit_log").delete().eq("actor_id", userId);
   await admin.from("audit_log").delete().eq("row_id", userId);
   await clearRepShares(admin, userId);

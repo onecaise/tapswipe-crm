@@ -17,6 +17,7 @@ import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { ChangeEmailDialog } from "@/components/change-email-dialog";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { RemovePartnerDialog } from "@/components/partner-login-dialogs";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -27,7 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 
-type Dialog = "email" | "password" | "role" | "active";
+type Dialog = "email" | "password" | "role" | "active" | "partner";
 
 /**
  * One user's "more actions" (⋯) menu on Manage Users: change email, reset
@@ -44,6 +45,11 @@ type Dialog = "email" | "password" | "role" | "active";
  * change does. Deactivate is the menu's last item, set apart and in the
  * destructive colour; nothing on the row itself is red.
  *
+ * A partner login (`partner`, set only while PARTNER_LOGIN_UI is on) has no
+ * role change -- set_user_role refuses to make one an admin -- and gets
+ * "Remove partner access" instead (revoke_agent_delegate, with an optional
+ * deactivate; components/partner-login-dialogs.tsx).
+ *
  * `isSelf` disables role and active rather than hiding them, so it is obvious
  * *why* they cannot be used. Both the function and the RPC refuse a self-target
  * anyway: an admin switching off or demoting their own account loses the screen
@@ -56,6 +62,7 @@ export function UserRowActions({
   role,
   isActive,
   isSelf,
+  partner = null,
 }: {
   userId: string;
   fullName: string;
@@ -64,6 +71,8 @@ export function UserRowActions({
   role: Role;
   isActive: boolean;
   isSelf: boolean;
+  /** This login's live partner access, when it is a partner login. */
+  partner?: { delegationId: number; principalName: string } | null;
 }) {
   const router = useRouter();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -175,17 +184,29 @@ export function UserRowActions({
           >
             Reset password
           </DropdownMenuItem>
-          <DropdownMenuItem
-            className="min-h-10 flex-col items-start gap-0.5 text-sm"
-            disabled={isSelf}
-            onSelect={() => {
-              chosen.current = "role";
-            }}
-          >
-            Change role to {nextRole === "admin" ? "Admin" : "Agent"}
-            {isSelf && <SelfNote />}
-          </DropdownMenuItem>
+          {partner === null && (
+            <DropdownMenuItem
+              className="min-h-10 flex-col items-start gap-0.5 text-sm"
+              disabled={isSelf}
+              onSelect={() => {
+                chosen.current = "role";
+              }}
+            >
+              Change role to {nextRole === "admin" ? "Admin" : "Agent"}
+              {isSelf && <SelfNote />}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
+          {partner !== null && (
+            <DropdownMenuItem
+              className="min-h-10 text-sm text-destructive focus:text-destructive"
+              onSelect={() => {
+                chosen.current = "partner";
+              }}
+            >
+              Remove partner access
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             className={cn(
               "min-h-10 flex-col items-start gap-0.5 text-sm",
@@ -209,6 +230,17 @@ export function UserRowActions({
           userId={userId}
           fullName={fullName}
           currentEmail={email}
+          onClose={close}
+        />
+      )}
+
+      {dialog === "partner" && partner !== null && (
+        <RemovePartnerDialog
+          userId={userId}
+          fullName={fullName}
+          principalName={partner.principalName}
+          delegationId={partner.delegationId}
+          isActive={isActive}
           onClose={close}
         />
       )}

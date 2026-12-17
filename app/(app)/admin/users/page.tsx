@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatDate } from "@/lib/format";
 import type { ListedUser, ManagedUser } from "@/lib/manage-users";
+import type { Delegation } from "@/lib/partner-logins";
 import { ManageUsersList } from "@/components/manage-users-list";
 import { PageHeader } from "@/components/page-header";
 import { PageShell } from "@/components/page-shell";
@@ -41,6 +42,28 @@ async function UsersList() {
     );
   }
 
+  // Partner logins (docs/design/partner-login.md), dark until build step 4:
+  // PARTNER_LOGIN_UI is read on the server only, never NEXT_PUBLIC, so with it
+  // unset the browser is sent nothing about partner logins and no control
+  // for them. The live rows are admin-only to read (RLS) and few: at most one
+  // per user, so no paging is needed.
+  const partnerLoginUi = process.env.PARTNER_LOGIN_UI === "1";
+  let delegations: Delegation[] | null = null;
+  if (partnerLoginUi) {
+    const { data: live, error: delegationsError } = await supabase
+      .from("agent_delegates")
+      .select("id, delegate_id, principal_id")
+      .is("revoked_at", null);
+    if (delegationsError) {
+      return (
+        <p className="text-sm text-destructive">
+          Could not load partner logins: {delegationsError.message}
+        </p>
+      );
+    }
+    delegations = (live ?? []) as Delegation[];
+  }
+
   // The date is formatted here, on the server, as the table always did, so the
   // browser renders the text it was sent rather than its own locale's.
   const users: ListedUser[] = ((data ?? []) as ManagedUser[]).map((profile) => ({
@@ -48,7 +71,9 @@ async function UsersList() {
     created_label: formatDate(profile.created_at),
   }));
 
-  return <ManageUsersList users={users} viewerId={viewer.id} />;
+  return (
+    <ManageUsersList users={users} viewerId={viewer.id} delegations={delegations} />
+  );
 }
 
 export default function ManageUsersPage() {

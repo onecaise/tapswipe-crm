@@ -25,6 +25,13 @@ import {
   type UserTab,
 } from "@/lib/manage-users";
 import { EMPTY, formatText } from "@/lib/format";
+import {
+  canHavePartners,
+  indexDelegations,
+  partnerCandidates,
+  type Delegation,
+  type PartnerIndex,
+} from "@/lib/partner-logins";
 import { cn } from "@/lib/utils";
 import { UserDetailsPanel } from "@/components/user-details-panel";
 import { UserRowActions } from "@/components/user-row-actions";
@@ -53,14 +60,24 @@ import {
  * A row shows who (name, the full email, agent number), role and one status,
  * plus a ⋯ menu for the account actions. Everything else is in the details
  * panel, opened by clicking the row.
+ *
+ * `delegations` is null unless PARTNER_LOGIN_UI is on (the page decides, on
+ * the server); with it null nothing about partner logins is rendered.
  */
 export function ManageUsersList({
   users,
   viewerId,
+  delegations = null,
 }: {
   users: ListedUser[];
   viewerId: string;
+  /** Live partner logins; null when the feature is off. */
+  delegations?: Delegation[] | null;
 }) {
+  const partnerIndex = useMemo(
+    () => (delegations === null ? null : indexDelegations(users, delegations)),
+    [users, delegations],
+  );
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<UserTab>("active");
   const [role, setRole] = useState<RoleFilter>("all");
@@ -159,6 +176,7 @@ export function ManageUsersList({
                 sort={sort}
                 onSort={(key) => setSort((current) => nextSort(current, key))}
                 onOpen={setOpenId}
+                partnerIndex={partnerIndex}
               />
             </div>
             <ul
@@ -171,6 +189,7 @@ export function ManageUsersList({
                   user={user}
                   isSelf={user.id === viewerId}
                   onOpen={() => setOpenId(user.id)}
+                  partnerIndex={partnerIndex}
                 />
               ))}
             </ul>
@@ -184,6 +203,12 @@ export function ManageUsersList({
           user={openUser}
           isSelf={openUser.id === viewerId}
           onClose={() => setOpenId(null)}
+          partnerOf={partnerIndex?.partnerOf.get(openUser.id) ?? null}
+          partners={partnerIndex ? (partnerIndex.partnersOf.get(openUser.id) ?? []) : null}
+          canHavePartners={partnerIndex !== null && canHavePartners(openUser, partnerIndex)}
+          candidates={
+            partnerIndex === null ? [] : partnerCandidates(users, partnerIndex, openUser.id)
+          }
         />
       )}
     </div>
@@ -321,12 +346,14 @@ function UsersTable({
   sort,
   onSort,
   onOpen,
+  partnerIndex,
 }: {
   users: ListedUser[];
   viewerId: string;
   sort: UserSort;
   onSort: (key: UserSortKey) => void;
   onOpen: (id: string) => void;
+  partnerIndex: PartnerIndex | null;
 }) {
   const header = (key: UserSortKey, className?: string) => {
     const column = SORTABLE.find((c) => c.key === key)!;
@@ -368,6 +395,7 @@ function UsersTable({
                 user={user}
                 isSelf={user.id === viewerId}
                 onOpen={() => onOpen(user.id)}
+                partnerOfName={partnerIndex?.partnerOf.get(user.id)?.principalName ?? null}
               />
             </TableCell>
             <TableCell className="font-mono text-sm [overflow-wrap:anywhere] whitespace-normal">
@@ -390,6 +418,7 @@ function UsersTable({
                 role={user.role}
                 isActive={user.is_active}
                 isSelf={user.id === viewerId}
+                partner={partnerFor(partnerIndex, user.id)}
               />
             </TableCell>
           </TableRow>
@@ -400,6 +429,20 @@ function UsersTable({
 }
 
 const CANT_SUBMIT = "Can't submit pre-apps yet: legal names missing";
+
+function partnerFor(index: PartnerIndex | null, userId: string) {
+  const link = index?.partnerOf.get(userId);
+  return link ? { delegationId: link.delegationId, principalName: link.principalName } : null;
+}
+
+/** "Partner of <rep>": a fact about the account, not a status, so no status colour. */
+function PartnerTag({ principalName }: { principalName: string }) {
+  return (
+    <Badge variant="outline" data-testid="partner-of-tag">
+      Partner of {principalName}
+    </Badge>
+  );
+}
 
 /** A role is not a status: no status colour, and never brand red. */
 function RoleBadge({ role }: { role: ListedUser["role"] }) {
@@ -417,12 +460,15 @@ function NameBlock({
   user,
   isSelf,
   onOpen,
+  partnerOfName = null,
 }: {
   user: ListedUser;
   isSelf: boolean;
   onOpen: () => void;
+  partnerOfName?: string | null;
 }) {
-  const blocked = cannotSubmitPreApps(user);
+  // A partner login never has legal names of their own; the warning is the rep's.
+  const blocked = partnerOfName === null && cannotSubmitPreApps(user);
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -438,6 +484,7 @@ function NameBlock({
           {user.full_name}
         </button>
         {isSelf && <span className="text-sm text-muted-foreground">you</span>}
+        {partnerOfName !== null && <PartnerTag principalName={partnerOfName} />}
         {blocked && (
           // Amber, the "waiting on someone" colour; the details panel says
           // the same in words. role="img" so its label is read out.
@@ -481,10 +528,12 @@ function UserCard({
   user,
   isSelf,
   onOpen,
+  partnerIndex,
 }: {
   user: ListedUser;
   isSelf: boolean;
   onOpen: () => void;
+  partnerIndex: PartnerIndex | null;
 }) {
   return (
     <li
@@ -494,7 +543,12 @@ function UserCard({
     >
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <NameBlock user={user} isSelf={isSelf} onOpen={onOpen} />
+          <NameBlock
+            user={user}
+            isSelf={isSelf}
+            onOpen={onOpen}
+            partnerOfName={partnerIndex?.partnerOf.get(user.id)?.principalName ?? null}
+          />
         </div>
         <UserRowActions
           userId={user.id}
@@ -503,6 +557,7 @@ function UserCard({
           role={user.role}
           isActive={user.is_active}
           isSelf={isSelf}
+          partner={partnerFor(partnerIndex, user.id)}
         />
       </div>
       <div className="flex flex-wrap items-start gap-2">
