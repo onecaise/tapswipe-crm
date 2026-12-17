@@ -4,11 +4,13 @@ import {
   ADMIN_ID,
   AGENT_ID,
   OTHER_AGENT_ID,
+  PARTNER_ID,
   asPlatform,
   asUser,
   createTestDb,
   resetData,
   rows,
+  seedPartner,
   type TestDb,
 } from "../helpers/db";
 
@@ -391,5 +393,21 @@ describe("set_agent_number is locked down like every other function", () => {
     expect(row.prosecdef).toBe(true);
     expect(row.def).toMatch(/is_admin\(\)/);
     expect(row.def).toMatch(/search_path/);
+  });
+});
+
+describe("set_agent_number and partner logins (20261217163453)", () => {
+  it("refuses an agent number for a live partner login", async () => {
+    await seedPartner(db, AGENT_ID);
+
+    expect(await setNumber(db, ADMIN_ID, PARTNER_ID, "7001")).toMatch(
+      /This user is a partner login, so they cannot hold an agent number/,
+    );
+    expect((await profile(db, PARTNER_ID)).agent_number).toBeNull();
+    expect(await auditRows(db)).toEqual([]);
+    // Clearing (they have none) stays the no-op it always was.
+    expect(await setNumber(db, ADMIN_ID, PARTNER_ID, null)).toBeNull();
+    // The principal is untouched by the guard.
+    expect(await setNumber(db, ADMIN_ID, AGENT_ID, "7002")).toBeNull();
   });
 });

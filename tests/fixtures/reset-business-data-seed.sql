@@ -29,6 +29,11 @@ insert into profiles (id, full_name, email, role, is_active, agent_number, terri
   ('a0000000-0000-4000-8000-000000000002', 'Reset Agent',  'reset-agent@tapswipe.test',  'agent', true,  'RST-01', 'East', 'a0000000-0000-4000-8000-000000000001'),
   ('a0000000-0000-4000-8000-000000000003', 'Reset Agent2', 'reset-agent2@tapswipe.test', 'agent', false, 'RST-02', 'West', 'a0000000-0000-4000-8000-000000000001');
 
+-- A partner login (20261217163453), a kept table: inserted directly, as the
+-- fixture is not about add_agent_delegate()'s rules.
+insert into agent_delegates (delegate_id, principal_id) values
+  ('a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000002');
+
 -- Sales pipeline.
 insert into leads (agent_id, dba) values
   ('a0000000-0000-4000-8000-000000000002', 'Reset Lead A'),

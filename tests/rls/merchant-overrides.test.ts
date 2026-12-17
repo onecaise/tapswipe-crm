@@ -13,6 +13,7 @@ import {
   readMigration,
   resetData,
   rows,
+  seedPartner,
   type TestDb,
 } from "../helpers/db";
 
@@ -438,6 +439,20 @@ describe("set_merchant_override", () => {
         "The owner cannot also receive the override on their own merchant. Name their manager or another person.",
       ]);
       expect(await rows(db, `select id from merchant_overrides`)).toEqual([]);
+    });
+
+    it("refuses a live partner login as the recipient (20261217163453)", async () => {
+      const m = await merchant(db, "OV-1");
+      const partner = "5a5a5a5a-0000-4000-8000-000000000002";
+      await seedPartner(db, OTHER_AGENT_ID, partner);
+      const error = await rpc(db, `select set_merchant_override(${m}, '${partner}', 5, '2030-01-01', 'owner')`);
+      expect([error?.code, error?.message]).toEqual([
+        "PT409",
+        "That person is a partner login, so they cannot receive an override.",
+      ]);
+      await asPlatform(db);
+      expect(await rows(db, `select id from merchant_overrides`)).toEqual([]);
+      expect(await auditOf(db, "set_merchant_override")).toEqual([]);
     });
 
     it("refuses either party of a share overlapping it", async () => {

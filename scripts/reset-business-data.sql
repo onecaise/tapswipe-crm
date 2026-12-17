@@ -1,7 +1,9 @@
 -- Reset business data — SUPABASE SQL EDITOR, one-off, dev and prod alike.
 --
--- Empties every table in `public` EXCEPT `profiles` and `processors`, and
--- leaves auth.users and both kept tables byte-for-byte unchanged. `processors`
+-- Empties every table in `public` EXCEPT `profiles`, `processors` and
+-- `agent_delegates`, and leaves auth.users and the kept tables byte-for-byte
+-- unchanged. `agent_delegates` (20261217163453) is which login works which
+-- rep's book: user configuration, like `profiles`. `processors`
 -- is the fixed list of six processors that merchants and pre-apps point at
 -- (20261023130000, plus 365 Pay from 20261106120000): configuration, not business data. Other reference data (brands, products,
 -- product_compatibility, marketing_materials, marketing_material_events,
@@ -36,7 +38,8 @@
 --      or clear_tables. A table in neither (a feature added after this file)
 --      aborts the run, so it forces a decision. A clear_tables entry that
 --      does not exist is skipped and reported "absent": prod runs behind the
---      repo's migrations, and this one file has to fit both projects.
+--      repo's migrations, and this one file has to fit both projects. The
+--      same holds for a kept table, except `profiles`, which must exist.
 --   3. Privilege guard: TRUNCATE on every table it will clear, INSERT on
 --      audit_log, SELECT on auth.users. The SQL Editor's `postgres` role owns
 --      these tables; anyone else is refused before anything happens.
@@ -76,7 +79,9 @@ declare
   -- ===================================================================
 
   -- processors: reference data the schema itself seeds (six rows), kept.
-  keep_tables constant text[] := array['profiles', 'processors'];
+  -- agent_delegates (20261217163453): partner logins, user configuration
+  -- like profiles (it references nothing but profiles), kept.
+  keep_tables constant text[] := array['profiles', 'processors', 'agent_delegates'];
   clear_tables constant text[] := array[
     -- sales pipeline
     'leads', 'ghost_sheets', 'merchants',
@@ -112,6 +117,7 @@ declare
   n              bigint;
   present        text[] := array[]::text[];
   absent         text[] := array[]::text[];
+  kept           text[] := array[]::text[];
   unclassified   text[];
   missing        text[];
   before_counts  jsonb := '{}'::jsonb;
@@ -149,8 +155,12 @@ begin
   end if;
 
   foreach t in array keep_tables loop
-    if to_regclass(format('public.%I', t)) is null then
+    if to_regclass(format('public.%I', t)) is not null then
+      kept := kept || t;
+    elsif t = 'profiles' then
       raise exception 'reset-business-data: kept table public.% does not exist', t;
+    else
+      absent := absent || t;
     end if;
   end loop;
 
@@ -198,13 +208,13 @@ begin
     into users_before from auth.users u;
   select count(*) || ':' || coalesce(md5(string_agg(p.id::text || '=' || md5(p::text), ',' order by p.id)), '')
     into profiles_before from public.profiles p;
-  foreach t in array keep_tables loop
+  foreach t in array kept loop
     execute format('select count(*) || '':'' || coalesce(md5(string_agg(md5(x::text), '','' order by md5(x::text))), '''') from public.%I x', t)
       into digest;
     kept_before := kept_before || jsonb_build_object(t, digest);
   end loop;
 
-  foreach t in array present || keep_tables loop
+  foreach t in array present || kept loop
     execute format('select count(*) from public.%I', t) into n;
     before_counts := before_counts || jsonb_build_object(t, n);
   end loop;
@@ -224,7 +234,7 @@ begin
   values (null, 'business_data_reset', null, null);
 
   -- 8. Verify.
-  foreach t in array present || keep_tables loop
+  foreach t in array present || kept loop
     execute format('select count(*) from public.%I', t) into n;
     after_counts := after_counts || jsonb_build_object(t, n);
     if t = 'audit_log' and n <> 1 then
@@ -248,7 +258,7 @@ begin
     raise exception 'reset-business-data: profiles changed during the run (count %, was %)',
       split_part(profiles_after, ':', 1), split_part(profiles_before, ':', 1);
   end if;
-  foreach t in array keep_tables loop
+  foreach t in array kept loop
     execute format('select count(*) || '':'' || coalesce(md5(string_agg(md5(x::text), '','' order by md5(x::text))), '''') from public.%I x', t)
       into digest;
     kept_after := kept_after || jsonb_build_object(t, digest);
@@ -265,7 +275,7 @@ begin
   end if;
 
   -- 9. Report.
-  foreach t in array keep_tables || array['auth.users'] || present || absent loop
+  foreach t in array kept || array['auth.users'] || present || absent loop
     summary := summary || jsonb_build_object(
       'table_name', t,
       'before', before_counts -> t,

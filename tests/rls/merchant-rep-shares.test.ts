@@ -9,6 +9,7 @@ import {
   createTestDb,
   resetData,
   rows,
+  seedPartner,
   seedPayouts,
   type TestDb,
 } from "../helpers/db";
@@ -198,6 +199,25 @@ describe("set_merchant_rep_share", () => {
     await setShare("MID-AGENT-2", "2026-08-01", "33.33", "16.67");
     const [row] = await shares();
     expect([row.primary_rep_pct, row.secondary_rep_pct]).toEqual(["33.33", "16.67"]);
+  });
+
+  it("refuses a live partner login as either party (20261217163453)", async () => {
+    // Not PARTNER_ID: that id is this file's GONE_AGENT_ID.
+    const partner = "5a5a5a5a-0000-4000-8000-000000000003";
+    await seedPartner(db, OTHER_AGENT_ID, partner);
+    const merchant = await merchantId("MID-AGENT-2");
+    for (const sql of [
+      setSql(merchant, AGENT_ID, partner, "25", "25", "2026-08-01"),
+      setSql(merchant, partner, AGENT_ID, "25", "25", "2026-08-01"),
+    ]) {
+      const error = await attempt(ADMIN_ID, sql);
+      expect([error?.code, error?.message]).toEqual([
+        "PT409",
+        "A partner login cannot be a party to a shared account. Name the rep whose book they work.",
+      ]);
+    }
+    expect(await shares()).toEqual([]);
+    expect(await audit()).toEqual([]);
   });
 
   it("writes one audit_log row naming the admin", async () => {

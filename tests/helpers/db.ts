@@ -596,6 +596,40 @@ export async function resetData(db: TestDb): Promise<void> {
   await seed(db);
 }
 
+/**
+ * A partner login (docs/design/partner-login.md): its own auth user and
+ * profile (role 'agent', active, no agent number, no records) plus one live
+ * agent_delegates row to `principalId`. Written as the platform owner,
+ * straight into the table, because the tests that use it are about what a
+ * live delegation does to OTHER functions, not about add_agent_delegate()'s
+ * rules (tests/rls/partner-login-delegates.test.ts covers those). Not part of
+ * seed(): seed() also runs against migration prefixes that predate the table.
+ * Returns the delegation id.
+ */
+export const PARTNER_ID = "55555555-5555-5555-5555-555555555555";
+
+export async function seedPartner(
+  db: TestDb,
+  principalId: string = AGENT_ID,
+  partnerId: string = PARTNER_ID,
+): Promise<number> {
+  await asPlatform(db);
+  await db.exec(
+    `insert into auth.users (id, email) values ('${partnerId}', 'partner-${partnerId.slice(0, 4)}@tapswipe.test')
+       on conflict (id) do nothing;
+     insert into profiles (id, full_name, email, role, is_active)
+       values ('${partnerId}', 'Partner User', 'partner-${partnerId.slice(0, 4)}@tapswipe.test', 'agent', true)
+       on conflict (id) do nothing;`,
+  );
+  const [row] = await rows<{ id: number }>(
+    db,
+    `insert into agent_delegates (delegate_id, principal_id)
+       values ('${partnerId}', '${principalId}')
+       returning id::int as id;`,
+  );
+  return row.id;
+}
+
 /** Convenience: run a query and return typed rows. */
 export async function rows<T>(db: TestDb, sql: string): Promise<T[]> {
   const result = await db.query<T>(sql);

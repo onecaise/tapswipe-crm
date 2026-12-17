@@ -4,11 +4,13 @@ import {
   ADMIN_ID,
   AGENT_ID,
   OTHER_AGENT_ID,
+  PARTNER_ID,
   asPlatform,
   asUser,
   createTestDb,
   resetData,
   rows,
+  seedPartner,
   type TestDb,
 } from "../helpers/db";
 
@@ -302,5 +304,27 @@ describe("both RPCs are locked down like every other function", () => {
         expect(ok, `${role} should execute ${signature}`).toBe(true);
       }
     }
+  });
+});
+
+describe("set_user_role and partner logins (20261217163453)", () => {
+  it("refuses to make a live partner login an admin, and to make its principal one", async () => {
+    const delegation = await seedPartner(db, AGENT_ID);
+
+    expect(await setRole(db, ADMIN_ID, PARTNER_ID, "admin")).toMatch(
+      /This user is a partner login, so they can never be an admin/,
+    );
+    expect(await setRole(db, ADMIN_ID, AGENT_ID, "admin")).toMatch(
+      /This rep has a partner login, so they cannot be made an admin/,
+    );
+    expect((await profile(db, PARTNER_ID)).role).toBe("agent");
+    expect((await profile(db, AGENT_ID)).role).toBe("agent");
+    expect(await auditRows(db)).toEqual([]);
+
+    // Once the access is revoked (history kept), both are ordinary agents again.
+    await asPlatform(db);
+    await db.exec(`update agent_delegates set revoked_at = now() where id = ${delegation}`);
+    expect(await setRole(db, ADMIN_ID, AGENT_ID, "admin")).toBeNull();
+    expect((await profile(db, AGENT_ID)).role).toBe("admin");
   });
 });

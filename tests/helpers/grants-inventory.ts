@@ -24,6 +24,9 @@ export type InventoryRow = {
 const ALL = "DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE";
 
 export const EXPECTED: InventoryRow[] = [
+  { table_name: "agent_delegates", grantee: "anon", set_by: "20261217163453", expected: "none" },
+  { table_name: "agent_delegates", grantee: "authenticated", set_by: "20261217163453", expected: "SELECT" },
+  { table_name: "agent_delegates", grantee: "service_role", set_by: "20261217163453", expected: "DELETE, SELECT" },
   { table_name: "merchant_import_batches", grantee: "anon", set_by: "20261106120000", expected: "none" },
   { table_name: "merchant_import_batches", grantee: "authenticated", set_by: "20261106120000", expected: "SELECT" },
   { table_name: "merchant_import_batches", grantee: "service_role", set_by: "20261106120000", expected: "INSERT, SELECT, UPDATE" },
@@ -58,6 +61,9 @@ export const EXPECTED_SEQUENCES: [string, InventoryRow["grantee"], boolean][] = 
   ["merchant_import_rows_id_seq", "anon", false],
   ["merchant_import_rows_id_seq", "authenticated", false],
   ["merchant_import_rows_id_seq", "service_role", true],
+  ["agent_delegates_id_seq", "anon", false],
+  ["agent_delegates_id_seq", "authenticated", false],
+  ["agent_delegates_id_seq", "service_role", false],
 ];
 
 const DOC = new URL("../../docs/claude/grants-inventory.md", import.meta.url);

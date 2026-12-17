@@ -452,7 +452,14 @@ describe("imported_by is one of twenty-five references to profiles", () => {
     ).rejects.toThrow(/foreign key|violates/i);
   });
 
-  it("counts twenty-six columns referencing profiles(id)", async () => {
+  it("counts twenty-eight columns referencing profiles(id)", async () => {
+    // 20261217163453 (partner login, step 1) added the twenty-seventh and
+    // twenty-eighth: agent_delegates.delegate_id and agent_delegates.principal_id,
+    // both NO ACTION. A delegation row (live or revoked history) blocks deleting
+    // either login; all four teardown lists delete agent_delegates by
+    // delegate_id and by principal_id before any profile. No created_by /
+    // revoked_by columns: audit_log names the admin, which keeps this at two.
+    //
     // 20261102120000 added the twenty-sixth, merchant_overrides.recipient_id,
     // NO ACTION like the share columns it copies: an override is a payroll
     // record. All four teardown lists clear overrides -- by merchant first
@@ -496,8 +503,8 @@ describe("imported_by is one of twenty-five references to profiles", () => {
          join pg_class t on t.oid = c.confrelid
         where c.contype = 'f' and t.relname = 'profiles'`,
     );
-    expect(n).toBe(26);
-    // The newest one by name, so a count that balanced out could not hide it.
+    expect(n).toBe(28);
+    // The newest ones by name, so a count that balanced out could not hide them.
     expect(
       await rows(
         db,
@@ -506,9 +513,14 @@ describe("imported_by is one of twenty-five references to profiles", () => {
            join pg_class src on src.oid = c.conrelid
            join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
           where c.contype = 'f' and c.confrelid = 'public.profiles'::regclass
-            and src.relname = 'merchant_overrides'`,
+            and src.relname in ('merchant_overrides', 'agent_delegates')
+          order by src.relname, a.attname`,
       ),
-    ).toEqual([{ table_name: "merchant_overrides", column_name: "recipient_id", on_delete: "a" }]);
+    ).toEqual([
+      { table_name: "agent_delegates", column_name: "delegate_id", on_delete: "a" },
+      { table_name: "agent_delegates", column_name: "principal_id", on_delete: "a" },
+      { table_name: "merchant_overrides", column_name: "recipient_id", on_delete: "a" },
+    ]);
   });
 
   it("has exactly one non-NO-ACTION reference, and it is manager_id", async () => {

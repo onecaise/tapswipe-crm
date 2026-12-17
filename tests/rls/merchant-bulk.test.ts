@@ -12,6 +12,7 @@ import {
   insertBatch,
   resetData,
   rows,
+  seedPartner,
   stageForCommit,
   type TestDb,
 } from "../helpers/db";
@@ -445,6 +446,27 @@ describe("move_merchants: apply", () => {
     expect(error).not.toBeNull();
     await asPlatform(db);
     expect(await ledger()).toEqual(before);
+  });
+});
+
+describe("move_merchants and partner logins (20261217163453)", () => {
+  // Not PARTNER_ID: that id is this file's MISSING_REP.
+  const PARTNER = "5a5a5a5a-0000-4000-8000-000000000001";
+
+  it("refuses a live partner login as the new owner, in the preview and in the apply", async () => {
+    await seedPartner(db, AGENT_ID, PARTNER);
+    const before = await merchants();
+
+    const preview = await attempt(ADMIN_ID, moveSql([3], PARTNER));
+    expect(preview?.code).toBe("PT409");
+    expect(preview?.message).toMatch(/That user is a partner login, so they cannot own merchants/);
+
+    const apply = await attempt(ADMIN_ID, moveSql([3], PARTNER, REASON, { "3": OTHER_AGENT_ID }, true));
+    expect(apply?.code).toBe("PT409");
+    expect(apply?.message).toMatch(/That user is a partner login/);
+
+    expect(await merchants()).toEqual(before);
+    expect(await audits("move_merchant")).toEqual([]);
   });
 });
 

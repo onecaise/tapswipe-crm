@@ -111,6 +111,7 @@ describe("dry run (as shipped)", () => {
     expect(error).toMatch(/^DRY RUN: rolled back, nothing was changed\. Every check passed\./);
     expect(error).toMatch(/\n {2}profiles: 3 -> 3\n/);
     expect(error).toMatch(/\n {2}processors: 6 -> 6\n/);
+    expect(error).toMatch(/\n {2}agent_delegates: 1 -> 1\n/);
     expect(error).toMatch(/\n {2}pre_app_tax_secrets: 1 -> 0\n/);
     expect(error).toMatch(/\n {2}payout_period_closures: 1 -> 0\n/);
     expect(error).toMatch(/\n {2}auth\.users: 3 -> 3\n/);
@@ -135,12 +136,14 @@ describe("commit", () => {
     // pre_app_tax_secrets (cleared); 36 since phase 6 added
     // payout_period_closures (cleared); 37 since phase 10 added
     // merchant_overrides (cleared); 39 since phase 14 added the two
-    // merchant_import_* staging tables (cleared).
-    expect(tables.length).toBe(39);
+    // merchant_import_* staging tables (cleared); 40 since the partner login
+    // added agent_delegates (kept).
+    expect(tables.length).toBe(40);
     for (const { t } of tables) {
       const n = await count(db, t);
       if (t === "profiles") expect(n, t).toBe(3);
       else if (t === "processors") expect(n, t).toBe(6);
+      else if (t === "agent_delegates") expect(n, t).toBe(1);
       else if (t === "audit_log") expect(n, t).toBe(1);
       else expect(n, t).toBe(0);
     }
@@ -153,10 +156,11 @@ describe("commit", () => {
     expect(marker).toEqual({ id: 1, actor_id: null, action: "business_data_reset" });
 
     // The grid: one row per kept and cleared table, plus auth.users and storage.
-    expect(grid.length).toBe(2 + 1 + 37 + 1);
+    expect(grid.length).toBe(3 + 1 + 37 + 1);
     expect(grid.find((r) => r.table_name === "brands")?.status).toBe("cleared");
     expect(grid.find((r) => r.table_name === "profiles")?.status).toBe("kept, unchanged");
     expect(grid.find((r) => r.table_name === "processors")?.status).toBe("kept, unchanged");
+    expect(grid.find((r) => r.table_name === "agent_delegates")?.status).toBe("kept, unchanged");
     expect(grid.find((r) => r.table_name === "pre_app_tax_secrets")?.status).toBe("cleared");
     expect(grid.find((r) => r.table_name === "payout_period_closures")?.status).toBe("cleared");
     expect(grid.find((r) => r.table_name === "merchant_overrides")?.status).toBe("cleared");
@@ -235,6 +239,15 @@ describe("commit", () => {
     expect(grid.find((r) => r.table_name === "product_compatibility")?.status).toBe("absent (skipped)");
     expect(await count(db, "products")).toBe(0);
   });
+
+  it("skips a kept table that does not exist yet (agent_delegates before 20261217163453) and says so", async () => {
+    await db.exec(`drop table agent_delegates`);
+    const results = await db.exec(await script({ commit: true }));
+    const grid = results.at(-1)!.rows as { table_name: string; status: string }[];
+    expect(grid.find((r) => r.table_name === "agent_delegates")?.status).toBe("absent (skipped)");
+    expect(grid.find((r) => r.table_name === "profiles")?.status).toBe("kept, unchanged");
+    expect(await count(db, "leads")).toBe(0);
+  });
 });
 
 describe("scripts/reset-business-data-counts.sql", () => {
@@ -251,7 +264,7 @@ describe("scripts/reset-business-data-counts.sql", () => {
     const before = await snapshot(db);
     const pre = await counts();
     expect(await snapshot(db)).toEqual(before);
-    expect(Object.keys(pre).length).toBe(39 + 2);
+    expect(Object.keys(pre).length).toBe(40 + 2);
     expect(pre).toMatchObject({
       leads: 2, profiles: 3, processors: 6, pre_app_tax_secrets: 1, "auth.users": 3, "storage.objects": null,
     });

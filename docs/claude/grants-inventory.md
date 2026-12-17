@@ -12,13 +12,14 @@ Written in phase 13 of `docs/design/intake-and-reports.md` (4 Nov 2026). Pinned 
 stack). Both run the query below **as written here**, and both fail on any table created after the
 cutoff that is not in it.
 
-## The six tables
+## The seven tables
 
 "none" means no privilege at all. "ALL" is `grant all`, which `information_schema` lists as the
 seven privileges DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE and UPDATE.
 
 | Table | Migration that sets the grants | `anon` | `authenticated` | `service_role` | Why |
 | --- | --- | --- | --- | --- | --- |
+| `agent_delegates` | `20261217163453_partner_login_delegates.sql` | none | SELECT | DELETE, SELECT | Partner logins (`docs/design/partner-login.md`). Admin SELECT by policy; written only by `add_agent_delegate()` / `revoke_agent_delegate()` (definer, audited). Nobody INSERT or UPDATE. The service role reads and deletes for the teardowns. |
 | `merchant_import_batches` | `20261106120000_merchant_import.sql` | none | SELECT (+ column UPDATE on `status`, which `role_table_grants` does not list) | INSERT, SELECT, UPDATE | The merchant import's batches. Admin SELECT and Abandon by policy; `stage-merchant-import` writes as the service role; `commit_merchant_import()` (definer) commits. |
 | `merchant_import_rows` | `20261106120000_merchant_import.sql` | none | SELECT | DELETE, INSERT, SELECT | The staged rows. Admin SELECT by policy; the service role stages them and clears them before a re-read. |
 | `processors` | `20261023130000_processors.sql` | none | SELECT | SELECT | Reference list, changed only by migration. The service role reads it to check a chosen processor. |
@@ -37,11 +38,13 @@ Sequences are not in `role_table_grants`, so they are not in the query.
 - `pre_app_tax_secrets_id_seq`: `service_role` only (`grant all on sequence`).
 - `merchant_overrides_id_seq`: no Data API role. Its inserts run as the owner inside definer
   functions.
+- `agent_delegates_id_seq` (an identity column): no Data API role, for the same reason
+  (`add_agent_delegate()`).
 - `merchant_import_batches_id_seq`, `merchant_import_rows_id_seq`: USAGE for `service_role` only
   (`stage-merchant-import` inserts).
 - `processors` and `payout_period_closures` have no sequence (natural keys).
 
-The tests check the four sequences too.
+The tests check the five sequences too.
 
 ## Views
 
@@ -84,6 +87,15 @@ function's own test.
 | `kpi_pre_app_months(uuid, text)` | `20261204141000_kpi_pre_app_months.sql` (**not applied anywhere yet**) | **invoker**, read-only | the caller's `pre_apps` policy | `tests/rls/dashboard-kpis.test.ts` |
 | `kpi_ticket_months(uuid)` | `20261204142000_kpi_ticket_months.sql` (**not applied anywhere yet**) | **invoker**, read-only | the caller's `support_tickets` policy | `tests/rls/dashboard-kpis.test.ts` |
 | `ledger_baseline_month()` | `20261204150000_ledger_baseline_month.sql` (**not applied anywhere yet**) | definer, one date | `is_admin()` or `is_active_agent()`, else null | `tests/rls/dashboard-kpis.test.ts` |
+| `acting_agent_id()` | `20261217163453_partner_login_delegates.sql` (**not applied anywhere yet**) | definer, `stable`, one uuid | none needed: it answers for the caller only (null for an inactive caller) | `tests/rls/partner-login-delegates.test.ts` |
+| `my_acting_context()` | `20261217163453_partner_login_delegates.sql` (**not applied anywhere yet**) | definer, `stable`, jsonb | none needed: the caller's own delegation only; `principal` absent unless an active partner login | `tests/rls/partner-login-delegates.test.ts` |
+| `add_agent_delegate(uuid, uuid, text)` | `20261217163453_partner_login_delegates.sql` (**not applied anywhere yet**) | definer | `is_admin()` first (PT403) | `tests/rls/partner-login-delegates.test.ts` |
+| `revoke_agent_delegate(bigint, text)` | `20261217163453_partner_login_delegates.sql` (**not applied anywhere yet**) | definer | `is_admin()` first (PT403) | `tests/rls/partner-login-delegates.test.ts` |
+
+The same migration re-creates `set_user_role`, `set_agent_number`, `move_merchants`,
+`set_merchant_override` and `set_merchant_rep_share` with one partner-login guard each and restates
+their privilege lines (`revoke … from public`, `from anon`, `grant execute … to authenticated,
+service_role`); no privilege changes.
 
 `leads` and `pre_apps` predate the cutoff. Since `20261204130000_leads_pre_apps_no_client_delete.sql`
 `authenticated` holds SELECT, INSERT and UPDATE on both and **no DELETE** (the two "admin delete only"
@@ -111,6 +123,9 @@ from `20261014120000` on.)
 ```sql
 with expected (table_name, grantee, privileges, set_by) as (
   values
+    ('agent_delegates',        'anon',          '',                                                              '20261217163453'),
+    ('agent_delegates',        'authenticated', 'SELECT',                                                        '20261217163453'),
+    ('agent_delegates',        'service_role',  'DELETE, SELECT',                                                '20261217163453'),
     ('merchant_import_batches', 'anon',         '',                                                              '20261106120000'),
     ('merchant_import_batches', 'authenticated', 'SELECT',                                                       '20261106120000'),
     ('merchant_import_batches', 'service_role',  'INSERT, SELECT, UPDATE',                                       '20261106120000'),

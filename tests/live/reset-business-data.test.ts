@@ -118,7 +118,7 @@ describe("reset-business-data.sql on the local stack", () => {
          and (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from public.%I', relname), false, true, '')))[1]::text::int = 0;
       ${script({ commit: true, emails: ["reset-admin@tapswipe.test", "reset-agent@tapswipe.test"] })}
       select 'NONZERO', relname from pg_class c
-       where relnamespace = 'public'::regnamespace and relkind = 'r' and relname not in ('profiles', 'processors', 'audit_log')
+       where relnamespace = 'public'::regnamespace and relkind = 'r' and relname not in ('profiles', 'processors', 'agent_delegates', 'audit_log')
          and (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from public.%I', relname), false, true, '')))[1]::text::int <> 0;
       select 'AUDIT', id, coalesce(actor_id::text, 'null'), action from audit_log;
       select 'PROCESSORS', string_agg(code, ',' order by code) from processors;
@@ -167,6 +167,7 @@ describe("reset-business-data.sql on the local stack", () => {
     // The script's own result grid came back too.
     expect(out).toMatch(/^profiles\|\d+\|\d+\|kept, unchanged$/m);
     expect(out).toMatch(/^processors\|6\|6\|kept, unchanged$/m);
+    expect(out).toMatch(/^agent_delegates\|[1-9]\d*\|[1-9]\d*\|kept, unchanged$/m);
     // At least the seed's row before (the local DB may also hold e2e drafts
     // with a tax ID), and none after.
     expect(out).toMatch(/^pre_app_tax_secrets\|[1-9]\d*\|0\|cleared$/m);
@@ -243,12 +244,13 @@ describe("reset-business-data.sql on the local stack", () => {
     expect(names).toContain("storage.objects");
     expect(names).toContain("profiles");
     expect(names).toContain("processors");
+    expect(names).toContain("agent_delegates");
     expect(names).toContain("pre_app_tax_secrets");
     expect(names).toContain("payout_period_closures");
     expect(names).toContain("merchant_overrides");
     expect(names).toContain("merchant_import_batches");
     expect(names).toContain("merchant_import_rows");
-    expect(names.length).toBe(39 + 2);
+    expect(names.length).toBe(40 + 2);
     const inventory = psql(INVENTORY);
     expect(inventory.ok).toBe(true);
     expect(tagged(psql(SNAPSHOT).out, "SNAP")).toEqual(tagged(before.out, "SNAP"));

@@ -665,6 +665,8 @@ describe("grant surface after all migrations", () => {
       "merchant_rep_shares",
       // Which processor-months were marked paid (20261030120000).
       "payout_period_closures",
+      // Which login works which rep's book (20261217163453).
+      "agent_delegates",
     ]) {
       expect(
         await tablePrivileges(db, "anon", table),
@@ -721,6 +723,13 @@ describe("grant surface after all migrations", () => {
       "public.kpi_ticket_months(uuid)",
       // Part C follow-up (20261204150000): definer, one date, guarded.
       "public.ledger_baseline_month()",
+      // Partner login, step 1 (20261217163453): the helper and the context
+      // read agent_delegates and another profile past RLS; add/revoke write
+      // agent_delegates and audit_log as the owner.
+      "public.acting_agent_id()",
+      "public.my_acting_context()",
+      "public.add_agent_delegate(uuid, uuid, text)",
+      "public.revoke_agent_delegate(bigint, text)",
     ]) {
       expect(
         await canExecute(db, "anon", signature),
