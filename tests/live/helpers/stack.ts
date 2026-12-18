@@ -744,6 +744,38 @@ export async function clearAgentDelegates(
   if (error) throw new Error(`Could not delete partner logins for ${userId}: ${error.message}`);
 }
 
+/**
+ * notes.created_by and tasks.created_by (20261218150714, partner login step
+ * 2) are the TWENTY-NINTH and THIRTIETH references to profiles(id), both NO
+ * ACTION: the real author. An admin's or a partner login's note on someone
+ * else's record carries THAT rep's agent_id and this user's created_by, so
+ * nothing keyed on agent_id reaches it, and it blocks deleteUser. Removes
+ * every note and task this user wrote or owns, then the cross_agent_delete
+ * rows the service-role deletes leave behind (no auth.uid() here). Errors
+ * are thrown, not swallowed.
+ */
+export async function clearNotesAndTasks(
+  admin: SupabaseClient,
+  userId: string,
+): Promise<void> {
+  for (const table of ["notes", "tasks"] as const) {
+    const { data, error: readError } = await admin
+      .from(table)
+      .select("id")
+      .or(`created_by.eq.${userId},agent_id.eq.${userId}`);
+    if (readError) throw new Error(`Could not read ${table} for ${userId}: ${readError.message}`);
+    const ids = (data ?? []).map((row) => row.id as number);
+    if (ids.length === 0) continue;
+    const { error } = await admin.from(table).delete().in("id", ids);
+    if (error) throw new Error(`Could not delete ${table} for ${userId}: ${error.message}`);
+    await admin
+      .from("audit_log")
+      .delete()
+      .eq("table_name", table)
+      .in("row_id", ids.map(String));
+  }
+}
+
 async function clearMarketingMaterials(
   admin: SupabaseClient,
   userId: string,
@@ -842,6 +874,8 @@ export async function teardownFixtures(): Promise<void> {
   for (const user of stale) {
     // Partner logins first: both columns are NO ACTION references to profiles.
     await clearAgentDelegates(admin, user.id);
+    // Then every note and task this user wrote or owns (created_by, NO ACTION).
+    await clearNotesAndTasks(admin, user.id);
 
     // All four owner types, not just merchant. The key is
     // {agent_id}/{owner_type}/{owner_id}/{uuid}, so anything filed against a
@@ -976,6 +1010,7 @@ export async function teardownFixtures(): Promise<void> {
 export async function deleteUserCompletely(userId: string): Promise<void> {
   const admin = adminClient();
   await clearAgentDelegates(admin, userId);
+  await clearNotesAndTasks(admin, userId);
   await admin.from("audit_log").delete().eq("actor_id", userId);
   await admin.from("audit_log").delete().eq("row_id", userId);
   await clearRepShares(admin, userId);

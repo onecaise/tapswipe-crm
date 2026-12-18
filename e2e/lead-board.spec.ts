@@ -7,6 +7,7 @@ import {
   boardLead,
   clearBoardLeads,
   lostNotes,
+  personaProfileId,
   seedBoardLeads,
   setBoardLeadStatus,
   storageStateFor,
@@ -196,7 +197,7 @@ test.describe("an admin", () => {
     await expect(page.getByTestId("tasks-own-work")).toHaveText("Only your own tasks.");
   });
 
-  test("moves a rep's lead to Lost; the note is the admin's", async ({ page }) => {
+  test("moves a rep's lead to Lost; the note is in the rep's book, written by the admin", async ({ page }) => {
     await page.goto("/dashboard");
     await moveWithMenu(page, BOARD_FIXTURE.agent2, "Lost");
     await page.getByRole("dialog").getByLabel("Reason (required)").fill("Closed the shop.");
@@ -205,6 +206,9 @@ test.describe("an admin", () => {
     const notes = await lostNotes(BOARD_FIXTURE.agent2);
     expect(notes).toHaveLength(1);
     expect(notes[0].body).toBe("Moved to Lost: Closed the shop.");
+    // Since 20261218150714: the lead's book, the admin's authorship.
+    expect(notes[0].agent_id).toBe(notes[0].lead_agent_id);
+    expect(notes[0].created_by).toBe(await personaProfileId("admin"));
   });
 });
 

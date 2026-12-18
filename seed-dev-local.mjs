@@ -98,6 +98,13 @@ const PROFILE_REFERENCES = [
   ["business_documents", "uploaded_by"],
   ["notes", "agent_id"],
   ["tasks", "agent_id"],
+  // notes.created_by and tasks.created_by, the twenty-ninth and thirtieth
+  // references (20261218150714, partner login step 2), NO ACTION: the real
+  // author. An admin's or a partner login's note on SOMEONE ELSE'S record
+  // carries that rep's agent_id and this user's created_by, so the agent_id
+  // entries above cannot reach it.
+  ["notes", "created_by"],
+  ["tasks", "created_by"],
   ["bug_reports", "agent_id"],
   ["bug_reports", "resolved_by"],
   // quotes, and only quotes: quote_line_items.quote_id is ON DELETE CASCADE,

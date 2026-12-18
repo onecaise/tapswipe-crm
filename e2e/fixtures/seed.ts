@@ -2610,6 +2610,20 @@ export async function clearImportedUsers(
     if (delegatesError) {
       throw new Error(`Could not delete partner logins: ${delegatesError.message}`);
     }
+    // notes.created_by and tasks.created_by (20261218150714, partner login
+    // step 2), the twenty-ninth and thirtieth references to profiles(id), both
+    // NO ACTION: the real author. A note this user wrote on someone else's
+    // record carries THAT rep's agent_id, so nothing keyed on agent_id reaches
+    // it. Every note and task this user wrote or owns goes, checked.
+    for (const table of ["notes", "tasks"] as const) {
+      const { error: authoredError } = await db
+        .from(table)
+        .delete()
+        .or(`created_by.eq.${user.id},agent_id.eq.${user.id}`);
+      if (authoredError) {
+        throw new Error(`Could not delete ${table}: ${authoredError.message}`);
+      }
+    }
     await db.from("audit_log").delete().eq("actor_id", user.id);
     await db.from("audit_log").delete().eq("row_id", user.id);
     // profiles.manager_id, one of twenty-one references to profiles(id) and the
@@ -4270,12 +4284,29 @@ export async function setBoardLeadStatus(dba: string, status: string): Promise<v
   if (error) throw new Error(`board lead ${dba}: ${error.message}`);
 }
 
-/** The "Moved to Lost" notes on a board lead. */
-export async function lostNotes(dba: string): Promise<{ body: string; agent_id: string }[]> {
+/** A persona's profile id, by email. */
+export async function personaProfileId(key: PersonaKey): Promise<string> {
+  const { data, error } = await serviceClient().from("profiles").select("id").eq("email", PERSONAS[key].email).single();
+  if (error || !data) throw new Error(`persona ${key}: ${error?.message}`);
+  return data.id as string;
+}
+
+/**
+ * The "Moved to Lost" notes on a board lead, with the lead's own agent_id.
+ * Since 20261218150714 the note is always in the LEAD's book (agent_id) and
+ * names the person who moved it (created_by).
+ */
+export async function lostNotes(
+  dba: string,
+): Promise<{ body: string; agent_id: string; created_by: string; lead_agent_id: string }[]> {
   const { id } = await boardLead(dba);
-  const { data } = await serviceClient().from("notes").select("body, agent_id")
+  const { data: lead } = await serviceClient().from("leads").select("agent_id").eq("id", id).single();
+  const { data } = await serviceClient().from("notes").select("body, agent_id, created_by")
     .eq("owner_type", "lead").eq("owner_id", id).like("body", "Moved to Lost:%");
-  return (data ?? []) as { body: string; agent_id: string }[];
+  return ((data ?? []) as { body: string; agent_id: string; created_by: string }[]).map((n) => ({
+    ...n,
+    lead_agent_id: lead?.agent_id as string,
+  }));
 }
 
 /**
