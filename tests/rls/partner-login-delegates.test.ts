@@ -547,9 +547,16 @@ describe("acting_agent_id()", () => {
     expect(await acting(OTHER_AGENT_ID)).toBe(OTHER_AGENT_ID);
   });
 
-  it("is null for a deactivated rep, a caller with no profile, and no JWT", async () => {
-    expect(await acting(GONE_ID)).toBeNull();
-    expect(await acting(MISSING_ID)).toBeNull();
+  it("is auth.uid() for a caller with no live delegation, active or not; null with no JWT", async () => {
+    // Step 2 (20261218150714) made this the fast path: no delegation row means
+    // auth.uid() back after one index probe, whatever the caller's profile
+    // says. A deactivated rep is still refused everywhere: every policy pairs
+    // the helper with is_active_agent(), and the definers that read it keep
+    // their own "account is deactivated" refusal. That refusal is the reason
+    // for the change: a null here turned it into "not found"
+    // (tests/rls/partner-login-equivalence.test.ts).
+    expect(await acting(GONE_ID)).toBe(GONE_ID);
+    expect(await acting(MISSING_ID)).toBe(MISSING_ID);
     expect(await acting(null)).toBeNull();
   });
 
@@ -608,7 +615,8 @@ describe("my_acting_context()", () => {
     for (const who of [ADMIN_ID, AGENT_ID, OTHER_AGENT_ID]) {
       expect(await context(who), who).toStrictEqual({ acting_agent_id: who, is_delegate: false });
     }
-    expect(await context(GONE_ID)).toStrictEqual({ acting_agent_id: null, is_delegate: false });
+    // A deactivated non-delegate: the fast path (20261218150714) gives its own id.
+    expect(await context(GONE_ID)).toStrictEqual({ acting_agent_id: GONE_ID, is_delegate: false });
   });
 
   it("for a partner: the principal's id, name, number and active flag, and nothing else", async () => {

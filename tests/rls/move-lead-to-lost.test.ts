@@ -126,19 +126,32 @@ describe("move_lead_to_lost", () => {
     expect(await lose(AGENT_ID, leadA, "contacted", "x".repeat(1000))).toBe(true);
   });
 
-  it("lets an admin move a rep's lead: the note is the admin's, and the cross-agent row is written", async () => {
+  it("lets an admin move a rep's lead: the note is in the rep's book, written by the admin, and both cross-agent rows are written", async () => {
+    // Changed by 20261218150714 (partner login, step 2): the Lost note's
+    // agent_id is the LEAD's owner and created_by the person, so an admin's
+    // (or a partner login's) move writes into the rep's book. Until then the
+    // note carried agent_id = the admin and the rep could not read it.
     expect(await lose(ADMIN_ID, otherLead, "new", "Merchant closed the shop.")).toBe(true);
     expect(await lostNotes(otherLead)).toEqual([
-      { agent_id: ADMIN_ID, owner_type: "lead", body: "Moved to Lost: Merchant closed the shop." },
+      { agent_id: OTHER_AGENT_ID, owner_type: "lead", body: "Moved to Lost: Merchant closed the shop." },
     ]);
     await asPlatform(db);
+    const [{ created_by }] = await rows<{ created_by: string }>(
+      db, `select created_by from notes where owner_type = 'lead' and owner_id = ${otherLead} and body like 'Moved to Lost:%'`);
+    expect(created_by).toBe(ADMIN_ID);
     const audit = await rows<{ actor_id: string; action: string }>(
       db, `select actor_id, action from audit_log where table_name = 'leads' and row_id = '${otherLead}'`);
     expect(audit).toEqual(expect.arrayContaining([{ actor_id: ADMIN_ID, action: "cross_agent_update" }]));
-    // The rep still reads the reason on the lead; the admin's note is the admin's (notes are author-or-admin).
+    const noteAudit = await rows<{ actor_id: string; action: string }>(
+      db, `select a.actor_id, a.action from audit_log a join notes n on a.row_id = n.id::text
+            where a.table_name = 'notes' and n.owner_type = 'lead' and n.owner_id = ${otherLead} and n.body like 'Moved to Lost:%'`);
+    expect(noteAudit).toEqual([{ actor_id: ADMIN_ID, action: "cross_agent_insert" }]);
+    // The rep reads the reason on the lead, and now the note too.
     await asUser(db, OTHER_AGENT_ID);
     const [lead] = await rows<{ lost_reason: string }>(db, `select lost_reason from leads where id = ${otherLead}`);
     expect(lead.lost_reason).toBe("Merchant closed the shop.");
+    const visible = await rows(db, `select id from notes where owner_type = 'lead' and owner_id = ${otherLead} and body like 'Moved to Lost:%'`);
+    expect(visible).toHaveLength(1);
     await asPlatform(db);
   });
 

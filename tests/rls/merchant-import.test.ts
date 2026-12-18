@@ -247,7 +247,8 @@ describe("the staging tables", () => {
            and conrelid in ('merchant_import_batches'::regclass, 'merchant_import_rows'::regclass)`,
       ),
     ).toBe(0);
-    expect(await count(db, `select count(*) from pg_constraint where contype = 'f' and confrelid = 'profiles'::regclass`)).toBe(28);
+    // 30 since 20261218150714 (notes/tasks.created_by); user-imports.test.ts names them.
+    expect(await count(db, `select count(*) from pg_constraint where contype = 'f' and confrelid = 'profiles'::regclass`)).toBe(30);
   });
 
   it("keep their blocker and note vocabularies identical to the parser's", async () => {

@@ -452,7 +452,15 @@ describe("imported_by is one of twenty-five references to profiles", () => {
     ).rejects.toThrow(/foreign key|violates/i);
   });
 
-  it("counts twenty-eight columns referencing profiles(id)", async () => {
+  it("counts thirty columns referencing profiles(id)", async () => {
+    // 20261218150714 (partner login, step 2) added the twenty-ninth and
+    // thirtieth: notes.created_by and tasks.created_by, both NO ACTION, the
+    // real author (a partner login writes into the principal's book, so
+    // agent_id stopped meaning the author). An admin's or a partner's note on
+    // a rep's record now blocks deleting that admin or partner too, so all
+    // four teardown lists delete notes and tasks by created_by as well as by
+    // agent_id.
+    //
     // 20261217163453 (partner login, step 1) added the twenty-seventh and
     // twenty-eighth: agent_delegates.delegate_id and agent_delegates.principal_id,
     // both NO ACTION. A delegation row (live or revoked history) blocks deleting
@@ -503,7 +511,7 @@ describe("imported_by is one of twenty-five references to profiles", () => {
          join pg_class t on t.oid = c.confrelid
         where c.contype = 'f' and t.relname = 'profiles'`,
     );
-    expect(n).toBe(28);
+    expect(n).toBe(30);
     // The newest ones by name, so a count that balanced out could not hide them.
     expect(
       await rows(
@@ -513,13 +521,16 @@ describe("imported_by is one of twenty-five references to profiles", () => {
            join pg_class src on src.oid = c.conrelid
            join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
           where c.contype = 'f' and c.confrelid = 'public.profiles'::regclass
-            and src.relname in ('merchant_overrides', 'agent_delegates')
+            and (src.relname in ('merchant_overrides', 'agent_delegates')
+                 or (src.relname in ('notes', 'tasks') and a.attname = 'created_by'))
           order by src.relname, a.attname`,
       ),
     ).toEqual([
       { table_name: "agent_delegates", column_name: "delegate_id", on_delete: "a" },
       { table_name: "agent_delegates", column_name: "principal_id", on_delete: "a" },
       { table_name: "merchant_overrides", column_name: "recipient_id", on_delete: "a" },
+      { table_name: "notes", column_name: "created_by", on_delete: "a" },
+      { table_name: "tasks", column_name: "created_by", on_delete: "a" },
     ]);
   });
 

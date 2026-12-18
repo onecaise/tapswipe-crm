@@ -134,13 +134,39 @@ describe("grant surface after all migrations", () => {
       ]));
     }
 
-    // tasks keeps all four, and this pins why: unlike notes it has an UPDATE
-    // policy (`completed` is a checkbox whose purpose is to be toggled), and an
-    // admin-only DELETE policy still backs the DELETE verb. Audited alongside
-    // the notes revoke in 20260812143407 and found clean.
-    expect(await tablePrivileges(db, "authenticated", "tasks")).toEqual(
-      ALL_TABLE_PRIVILEGES,
-    );
+    // tasks keeps all four verbs, and this pins why: unlike notes it has an
+    // UPDATE policy (`completed` is a checkbox whose purpose is to be toggled),
+    // and an admin-only DELETE policy still backs the DELETE verb. Audited
+    // alongside the notes revoke in 20260812143407 and found clean.
+    //
+    // Since 20261218150714 (partner login, step 2) its UPDATE is column-level:
+    // exactly the eight columns the table-wide grant covered before, and NOT
+    // created_by, the real author, which no client may rewrite. (notes has no
+    // UPDATE grant at all, so its created_by needed nothing.)
+    expect(await tablePrivileges(db, "authenticated", "tasks")).toEqual([
+      "DELETE",
+      "INSERT",
+      "SELECT",
+    ]);
+    for (const table of ["tasks", "notes"]) {
+      const [cols] = await rows<{ granted: string[] | null; withheld: string[] | null }>(
+        db,
+        `select array_agg(column_name::text order by column_name::text)
+                  filter (where has_column_privilege('authenticated', 'public.${table}', column_name, 'UPDATE')) as granted,
+                array_agg(column_name::text order by column_name::text)
+                  filter (where not has_column_privilege('authenticated', 'public.${table}', column_name, 'UPDATE')) as withheld
+           from information_schema.columns
+          where table_schema = 'public' and table_name = '${table}'`,
+      );
+      if (table === "tasks") {
+        expect(cols.granted).toEqual([
+          "agent_id", "completed", "created_at", "due_date", "id", "owner_id", "owner_type", "title",
+        ]);
+        expect(cols.withheld).toEqual(["created_by"]);
+      } else {
+        expect(cols.granted, "notes is append-only").toBeNull();
+      }
+    }
 
     // documents is SELECT-only since 20261013121000 closed the legacy
     // per-record upload path. It was SELECT, INSERT, DELETE (UPDATE went in

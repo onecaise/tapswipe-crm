@@ -615,10 +615,10 @@ export async function seedPartner(
 ): Promise<number> {
   await asPlatform(db);
   await db.exec(
-    `insert into auth.users (id, email) values ('${partnerId}', 'partner-${partnerId.slice(0, 4)}@tapswipe.test')
+    `insert into auth.users (id, email) values ('${partnerId}', 'partner-${partnerId}@tapswipe.test')
        on conflict (id) do nothing;
      insert into profiles (id, full_name, email, role, is_active)
-       values ('${partnerId}', 'Partner User', 'partner-${partnerId.slice(0, 4)}@tapswipe.test', 'agent', true)
+       values ('${partnerId}', 'Partner User', 'partner-${partnerId}@tapswipe.test', 'agent', true)
        on conflict (id) do nothing;`,
   );
   const [row] = await rows<{ id: number }>(
